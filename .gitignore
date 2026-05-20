@@ -1,3 +1,4 @@
 Tools/
 __pycache__/
 *.zip
+.idea/

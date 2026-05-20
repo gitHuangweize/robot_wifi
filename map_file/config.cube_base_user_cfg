@@ -1,0 +1,215 @@
+{
+   "base_type" : "Athena2",
+   "base_version" : {
+      "major" : 1,
+      "minor" : 0,
+      "revision" : 0,
+      "suffix" : ""
+   },
+   "battery" : {
+      "electric_quantity" : {
+         "electric_quantity_table" : [
+            {
+               "percentage" : 0,
+               "voltage" : 18000
+            },
+            {
+               "percentage" : 5,
+               "voltage" : 19036
+            },
+            {
+               "percentage" : 10,
+               "voltage" : 20054
+            },
+            {
+               "percentage" : 15,
+               "voltage" : 20451
+            },
+            {
+               "percentage" : 20,
+               "voltage" : 20770
+            },
+            {
+               "percentage" : 25,
+               "voltage" : 20910
+            },
+            {
+               "percentage" : 30,
+               "voltage" : 21307
+            },
+            {
+               "percentage" : 35,
+               "voltage" : 21547
+            },
+            {
+               "percentage" : 40,
+               "voltage" : 21741
+            },
+            {
+               "percentage" : 45,
+               "voltage" : 21933
+            },
+            {
+               "percentage" : 50,
+               "voltage" : 22145
+            },
+            {
+               "percentage" : 55,
+               "voltage" : 22357
+            },
+            {
+               "percentage" : 60,
+               "voltage" : 22571
+            },
+            {
+               "percentage" : 65,
+               "voltage" : 22821
+            },
+            {
+               "percentage" : 70,
+               "voltage" : 23081
+            },
+            {
+               "percentage" : 75,
+               "voltage" : 23287
+            },
+            {
+               "percentage" : 80,
+               "voltage" : 23460
+            },
+            {
+               "percentage" : 85,
+               "voltage" : 23702
+            },
+            {
+               "percentage" : 90,
+               "voltage" : 23966
+            },
+            {
+               "percentage" : 95,
+               "voltage" : 24196
+            },
+            {
+               "percentage" : 100,
+               "voltage" : 24281
+            }
+         ],
+         "number" : 21
+      },
+      "internal_resistance" : 40,
+      "loss_resistance" : 30,
+      "low_error" : 5,
+      "low_warning" : 15,
+      "type" : 2
+   },
+   "can_baudrate_set" : 0,
+   "motors" : {
+      "arrange_type" : "differential",
+      "driver1_id" : 1,
+      "driver2_id" : 2,
+      "driver_type" : 7,
+      "i_pid_i" : 0,
+      "i_pid_p" : 0,
+      "number" : 2,
+      "reduction_ratio" : 1,
+      "resolution" : 4096,
+      "v_pid_i" : 0,
+      "v_pid_p" : 0,
+      "wheel_base" : 331,
+      "wheel_diameter" : 170
+   },
+   "periphery" : {
+      "is_enable" : false,
+      "led" : {
+         "type" : 0
+      }
+   },
+   "pmu_enable" : 0,
+   "power_off_timeout" : 10,
+   "power_on_beep_disable" : false,
+   "sensor_hub" : {
+      "channel" : 1,
+      "channel_1_baudrate" : 250000,
+      "channel_2_baudrate" : 250000,
+      "sensor1" : {
+         "RFID_com" : {
+            "high_port_baudrate" : 0,
+            "id" : [ 0, 0 ],
+            "low_port_baudrate" : 0,
+            "mask" : 0,
+            "type" : 0
+         },
+         "bumper" : {
+            "mask" : 0,
+            "number" : 2,
+            "port" : [
+               {
+                  "id" : 0,
+                  "type" : 1,
+                  "yaw" : 24
+               },
+               {
+                  "id" : 1,
+                  "type" : 1,
+                  "yaw" : 337
+               }
+            ]
+         },
+         "droper" : {
+            "mask" : 0,
+            "number" : 0,
+            "port" : []
+         },
+         "magnetic" : {
+            "mask" : 0,
+            "number" : 2,
+            "port" : [
+               {
+                  "id" : 2,
+                  "type" : 1,
+                  "yaw" : 45
+               },
+               {
+                  "id" : 3,
+                  "type" : 1,
+                  "yaw" : 316
+               }
+            ]
+         },
+         "ultra" : {
+            "mask" : 0,
+            "number" : 0,
+            "port" : []
+         }
+      },
+      "sensor2" : {
+         "RFID_com" : {
+            "high_port_baudrate" : 0,
+            "id" : [ 0, 0 ],
+            "low_port_baudrate" : 0,
+            "mask" : 0,
+            "type" : 0
+         },
+         "bumper" : {
+            "mask" : 0,
+            "number" : 0,
+            "port" : []
+         },
+         "droper" : {
+            "mask" : 0,
+            "number" : 0,
+            "port" : []
+         },
+         "magnetic" : {
+            "mask" : 0,
+            "number" : 0,
+            "port" : []
+         },
+         "ultra" : {
+            "mask" : 0,
+            "number" : 0,
+            "port" : []
+         }
+      }
+   }
+}

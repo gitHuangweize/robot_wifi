@@ -1,0 +1,472 @@
+{
+   "agent_customized_cfg" : {},
+   "base_sys_cfg" : {
+      "bl_version" : {
+         "major" : 0,
+         "minor" : 0,
+         "revision" : 0,
+         "suffix" : ""
+      },
+      "cb_baudrate" : 256000,
+      "cb_pkt_version" : 1,
+      "config_data_version" : {
+         "major" : 0,
+         "minor" : 0,
+         "revision" : 2,
+         "suffix" : "dev"
+      },
+      "customer_name" : "mercury2",
+      "function_limit" : {
+         "break_release" : 0,
+         "ssid_reset" : 0,
+         "user_com" : 0,
+         "user_power" : 0
+      },
+      "manufacture_id" : 255,
+      "manufacture_name" : "slamtec",
+      "mode_type" : 0,
+      "sensor_limit" : {
+         "RFID_high" : 0,
+         "RFID_low" : 0,
+         "dropper_num" : 3,
+         "dropper_type" : 0,
+         "magnetic_num" : 0,
+         "magnetic_type" : 0,
+         "ultra_num" : 6,
+         "ultra_type" : 0
+      },
+      "serial_number" : "000000000000000000000000",
+      "versiontag" : {
+         "build_date" : "Jul 11 2025",
+         "build_time" : "11:18:12",
+         "unified_hwver" : 7,
+         "unified_version" : 83951620,
+         "version_suffix" : "rtmNP"
+      }
+   },
+   "base_user_cfg" : {
+      "base_type" : "Athena2",
+      "base_version" : {
+         "major" : 1,
+         "minor" : 0,
+         "revision" : 0,
+         "suffix" : ""
+      },
+      "battery" : {
+         "electric_quantity" : {
+            "electric_quantity_table" : [
+               {
+                  "percentage" : 0,
+                  "voltage" : 18000
+               },
+               {
+                  "percentage" : 5,
+                  "voltage" : 19036
+               },
+               {
+                  "percentage" : 10,
+                  "voltage" : 20054
+               },
+               {
+                  "percentage" : 15,
+                  "voltage" : 20451
+               },
+               {
+                  "percentage" : 20,
+                  "voltage" : 20770
+               },
+               {
+                  "percentage" : 25,
+                  "voltage" : 20910
+               },
+               {
+                  "percentage" : 30,
+                  "voltage" : 21307
+               },
+               {
+                  "percentage" : 35,
+                  "voltage" : 21547
+               },
+               {
+                  "percentage" : 40,
+                  "voltage" : 21741
+               },
+               {
+                  "percentage" : 45,
+                  "voltage" : 21933
+               },
+               {
+                  "percentage" : 50,
+                  "voltage" : 22145
+               },
+               {
+                  "percentage" : 55,
+                  "voltage" : 22357
+               },
+               {
+                  "percentage" : 60,
+                  "voltage" : 22571
+               },
+               {
+                  "percentage" : 65,
+                  "voltage" : 22821
+               },
+               {
+                  "percentage" : 70,
+                  "voltage" : 23081
+               },
+               {
+                  "percentage" : 75,
+                  "voltage" : 23287
+               },
+               {
+                  "percentage" : 80,
+                  "voltage" : 23460
+               },
+               {
+                  "percentage" : 85,
+                  "voltage" : 23702
+               },
+               {
+                  "percentage" : 90,
+                  "voltage" : 23966
+               },
+               {
+                  "percentage" : 95,
+                  "voltage" : 24196
+               },
+               {
+                  "percentage" : 100,
+                  "voltage" : 24281
+               }
+            ],
+            "number" : 21
+         },
+         "internal_resistance" : 40,
+         "loss_resistance" : 30,
+         "low_error" : 5,
+         "low_warning" : 15,
+         "type" : 2
+      },
+      "can_baudrate_set" : 0,
+      "motors" : {
+         "arrange_type" : "differential",
+         "driver1_id" : 1,
+         "driver2_id" : 2,
+         "driver_type" : 7,
+         "i_pid_i" : 0,
+         "i_pid_p" : 0,
+         "number" : 2,
+         "reduction_ratio" : 1,
+         "resolution" : 4096,
+         "v_pid_i" : 0,
+         "v_pid_p" : 0,
+         "wheel_base" : 331,
+         "wheel_diameter" : 170
+      },
+      "periphery" : {
+         "is_enable" : false,
+         "led" : {
+            "type" : 0
+         }
+      },
+      "pmu_enable" : 0,
+      "power_off_timeout" : 10,
+      "power_on_beep_disable" : false,
+      "sensor_hub" : {
+         "channel" : 1,
+         "channel_1_baudrate" : 250000,
+         "channel_2_baudrate" : 250000,
+         "sensor1" : {
+            "RFID_com" : {
+               "high_port_baudrate" : 0,
+               "id" : [ 0, 0 ],
+               "low_port_baudrate" : 0,
+               "mask" : 0,
+               "type" : 0
+            },
+            "bumper" : {
+               "mask" : 0,
+               "number" : 2,
+               "port" : [
+                  {
+                     "id" : 0,
+                     "type" : 1,
+                     "yaw" : 24
+                  },
+                  {
+                     "id" : 1,
+                     "type" : 1,
+                     "yaw" : 337
+                  }
+               ]
+            },
+            "droper" : {
+               "mask" : 0,
+               "number" : 0,
+               "port" : []
+            },
+            "magnetic" : {
+               "mask" : 0,
+               "number" : 2,
+               "port" : [
+                  {
+                     "id" : 2,
+                     "type" : 1,
+                     "yaw" : 45
+                  },
+                  {
+                     "id" : 3,
+                     "type" : 1,
+                     "yaw" : 316
+                  }
+               ]
+            },
+            "ultra" : {
+               "mask" : 0,
+               "number" : 0,
+               "port" : []
+            }
+         },
+         "sensor2" : {
+            "RFID_com" : {
+               "high_port_baudrate" : 0,
+               "id" : [ 0, 0 ],
+               "low_port_baudrate" : 0,
+               "mask" : 0,
+               "type" : 0
+            },
+            "bumper" : {
+               "mask" : 0,
+               "number" : 0,
+               "port" : []
+            },
+            "droper" : {
+               "mask" : 0,
+               "number" : 0,
+               "port" : []
+            },
+            "magnetic" : {
+               "mask" : 0,
+               "number" : 0,
+               "port" : []
+            },
+            "ultra" : {
+               "mask" : 0,
+               "number" : 0,
+               "port" : []
+            }
+         }
+      }
+   },
+   "selected_cube_model_type" : 0,
+   "slamware_common_cfg" : null,
+   "slamware_customized_cfg" : {
+      "base" : {
+         "hardware_version" : 511,
+         "high_moving_speed" : 0.59999999999999998,
+         "low_moving_speed" : 0.40000000000000002,
+         "manufacture_id" : 255,
+         "manufacture_name" : "Slamtec",
+         "medium_moving_speed" : 0.5,
+         "model_id" : 44036,
+         "model_name" : "Athena2",
+         "rect_robot_size" : [ 0.42699999999999999, 0.44800000000000001 ],
+         "robot_angular_speed" : 1.2,
+         "robot_angular_speed_ctrl_min" : 0.050000000000000003,
+         "robot_line_speed" : 0.69999999999999996,
+         "robot_line_speed_ctrl_min" : 0.02,
+         "robot_size" : 0.45000000000000001,
+         "sensors" : [
+            {
+               "id" : 0,
+               "installation_pose" : {
+                  "x" : 0.21027999999999999,
+                  "y" : 0.092999999999999999,
+                  "yaw" : 0.41889999999999999,
+                  "z" : 0.025999999999999999
+               },
+               "type" : "bumper"
+            },
+            {
+               "id" : 1,
+               "installation_pose" : {
+                  "x" : 0.21027999999999999,
+                  "y" : -0.092999999999999999,
+                  "yaw" : -0.41889999999999999,
+                  "z" : 0.025999999999999999
+               },
+               "type" : "bumper"
+            },
+            {
+               "id" : 2,
+               "installation_pose" : {
+                  "x" : 0.16309000000000001,
+                  "y" : 0.16267000000000001,
+                  "yaw" : 0.78539999999999999,
+                  "z" : 0.025999999999999999
+               },
+               "type" : "magnetic_tape_detector"
+            },
+            {
+               "id" : 3,
+               "installation_pose" : {
+                  "x" : 0.16309000000000001,
+                  "y" : -0.16267000000000001,
+                  "yaw" : -0.78539999999999999,
+                  "z" : 0.025999999999999999
+               },
+               "type" : "magnetic_tape_detector"
+            }
+         ],
+         "slamware_core_pose" : {
+            "head_up" : true,
+            "yaw" : -1.5708
+         },
+         "wheel_span" : 0.33100000000000002
+      },
+      "docking" : {
+         "backward_docking" : true,
+         "dock_center_line_length" : 0.12,
+         "dock_depth" : 0.072999999999999995,
+         "dock_inner_line_length" : 0.059999999999999998,
+         "dock_length" : 0.29999999999999999,
+         "dock_side_line_length" : 0.051499999999999997,
+         "docking_check_detecting" : true,
+         "docking_method" : "laserpattern",
+         "docking_move_speed" : 0.080000000000000002,
+         "landing_offset" : 0.29999999999999999
+      },
+      "features" : {
+         "has_ir_docking_tower" : false
+      },
+      "health" : {
+         "base_reconnect_as_error" : false,
+         "low_localization_quality_as_error" : true,
+         "reboot_as_error" : true
+      },
+      "lidar" : {
+         "aperture" : [
+            {
+               "size" : 0.10471999999999999,
+               "start" : -2.8623400000000001
+            },
+            {
+               "size" : 1.117011,
+               "start" : -2.5830869999999999
+            },
+            {
+               "size" : 2.2689279999999998,
+               "start" : -1.1344639999999999
+            },
+            {
+               "size" : 1.117011,
+               "start" : 1.4660770000000001
+            },
+            {
+               "size" : 0.10471999999999999,
+               "start" : 2.7576200000000002
+            }
+         ],
+         "enable_imu_lidar_compensation" : true,
+         "hibernate_time" : 0,
+         "installation_pose" : {
+            "x" : 0.105,
+            "y" : 0,
+            "yaw" : 0
+         },
+         "radius_filter" : {
+            "enable" : true
+         },
+         "require_angular_compensation" : false,
+         "reverse_installation" : false
+      },
+      "lidar_exs" : [
+         {
+            "aperture" : [
+               {
+                  "size" : 2.094395,
+                  "start" : -1.0471980000000001
+               }
+            ],
+            "config" : {
+               "baudrate" : 460800,
+               "channel" : "serial",
+               "device" : "/dev/ttyExLaser"
+            },
+            "filter_out_radius" : 0.20000000000000001,
+            "is_enable" : false,
+            "is_used_as_line_lidar" : false,
+            "max_distance" : 28,
+            "type" : "rplidar"
+         }
+      ],
+      "lights" : {
+         "enable" : true,
+         "lights_parameter" : [
+            {
+               "channel" : 0,
+               "left_numbers" : 5,
+               "sum_numbers" : 10
+            }
+         ],
+         "service_enable" : true,
+         "service_sleep_milliseconds" : 300
+      },
+      "line_laser" : {
+         "cliff_wall_center_distance_threshold" : 0.10000000000000001,
+         "enable" : false,
+         "enable_landmark_method" : true,
+         "enable_line_lidar_for_detect_cliff" : false,
+         "extrinsics" : [
+            0.96814999999999996,
+            0,
+            0.25037999999999999,
+            0.186,
+            0,
+            1,
+            0,
+            0,
+            -0.25037999999999999,
+            0,
+            0.96814999999999996,
+            0.16664000000000001,
+            0,
+            0,
+            0,
+            1
+         ],
+         "gully_minimum_depth" : 0.080000000000000002,
+         "low_obstacle_minimum_height" : 0.025000000000000001,
+         "pos_height" : 0.16664000000000001,
+         "project_gully_minimun_depth_line_width" : 0.20000000000000001,
+         "type" : "RPLIDAR"
+      },
+      "motion_plan" : {
+         "actions" : {
+            "follow_mouse" : {
+               "enable_cancle_action_when_cliff_detected" : true
+            }
+         },
+         "angular_acceleration" : 3,
+         "brake_deceleration" : 2.5,
+         "linear_acceleration" : 0.29999999999999999,
+         "linear_deceleration" : 0.90000000000000002,
+         "monitors" : {
+            "sensor_monitor" : {
+               "enabled" : true
+            },
+            "stall_monitor" : {
+               "check_slip_yaw_diff" : -1
+            }
+         },
+         "side_margin" : 0.05000000074505806
+      },
+      "services" : {
+         "lidar_calibration" : {
+            "enabled" : true,
+            "keyframe_min_distance" : 1
+         }
+      }
+   }
+}
