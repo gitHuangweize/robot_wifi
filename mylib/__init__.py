@@ -31,6 +31,7 @@ from tcp_remote.report_excel import *
 # from webRun_onu import webRun_onu
 from handy_func import handy_func
 from oper_robot import oper_robot
+from oper_telnet import oper_telnet
 from oper_ping import SimplePingTester
 from oper_charts import *
 from check_battery import *

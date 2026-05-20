@@ -13,11 +13,11 @@ from mylib.mythread import *
 sheetName = '打流结果'
 # wifi最大速率，平均速率，放到第三次那一行里面
 iperf_title_l = ['测试项', '机器人位置', '次数', '频段', 'WIFI功率', 'WIFI MAC' ,'WIFI发送(下载)(Mbps)', 'WIFI接收(上传)(Mbps)', '平均WIFI发送(下载)(Mbps)',
-           '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)', '最大WIFI接收(上传)(Mbps)', '网卡协商速率(Mbps)', '加密方式',
+           '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)', '最大WIFI接收(上传)(Mbps)', '测试阶段', '网卡协商速率(Mbps)', '加密方式',
            '写入时间']
 # 修改ping标题列表，添加打流次数信息
 ping_title_l = ['测试内容','机器人位置', '打流次数', '频段','WIFI MAC', 'ping开始时间', 'ping结束时间',
-               '发送包数', '接收包数', '丢包率%', '最小延迟(ms)', '最大延迟(ms)',
+               '发送包数', '接收包数', '丢包率%', '最小延迟(ms)', '最大延迟(ms)', '测试阶段',
                '平均延迟(ms)', '写入时间']
 
 xml_name = 'Tools\\wpa3.xml'
@@ -64,6 +64,7 @@ class robot_wifi(MyFrame):
         self.oldstdout = sys.stdout
         self.rem_c = remote_client()
         self.rem_s = remote_server()
+        self.telnet = oper_telnet()
         self.ipe_c = myiperf()
         self.exc = oper_excel()
         self.ping_exc = oper_excel()
@@ -74,6 +75,9 @@ class robot_wifi(MyFrame):
         self.args_old_label = self.button_conn_wifi.GetLabel()
         self.start_old_label = self.button_start_client.GetLabel()
         self.roaming_old_label = self.button_start_roaming.GetLabel()
+        self.button_test_telnet.Bind(wx.EVT_BUTTON, self.test_telnet)
+        self.checkBox_telnet_enable.Bind(wx.EVT_CHECKBOX, self.oncheckBoxTelnet)
+        self._set_telnet_controls()
         threading.Thread(target=print_iter, args=(), daemon=True).start()
         # self.button_start_client.Enable()
 
@@ -146,11 +150,88 @@ class robot_wifi(MyFrame):
             self._oper_ele('Hide', self.ism6_l)
         self.client_left.Layout()
 
+    def oncheckBoxTelnet(self, event):
+        self._set_telnet_controls()
+
+    def _set_telnet_controls(self):
+        controls = [
+            self.text_telnet_host,
+            self.text_telnet_port,
+            self.text_telnet_username,
+            self.text_telnet_password,
+            self.text_telnet_prompt,
+            self.text_telnet_apply_cmds,
+            self.text_telnet_restore_cmds,
+            self.button_test_telnet,
+        ]
+        if self.checkBox_telnet_enable.IsChecked():
+            self._oper_ele('Enable', controls)
+        else:
+            self._oper_ele('Disable', controls)
+
     def set_args_write(self, event):
         self._oper_ele('Enable', self.rtime_info4)
 
     def set_args_onlyread(self, event):
         self._oper_ele('Disable', self.rtime_info4)
+
+    def _parse_telnet_commands(self, text):
+        return [line.strip() for line in text.splitlines() if line.strip()]
+
+    def _get_telnet_config(self, require_restore=True):
+        config = {
+            'enabled': self.checkBox_telnet_enable.IsChecked() and self.is_iperf,
+            'host': self.text_telnet_host.GetValue().strip(),
+            'port': self.text_telnet_port.GetValue().strip(),
+            'username': self.text_telnet_username.GetValue().strip(),
+            'password': self.text_telnet_password.GetValue(),
+            'prompt': self.text_telnet_prompt.GetValue().strip() or '#',
+            'apply_cmds': self._parse_telnet_commands(self.text_telnet_apply_cmds.GetValue()),
+            'restore_cmds': self._parse_telnet_commands(self.text_telnet_restore_cmds.GetValue()),
+        }
+        if not config['enabled']:
+            return config
+        if not config['host']:
+            raise Exception('请填写Telnet IP')
+        try:
+            config['port'] = int(config['port'])
+        except Exception:
+            raise Exception('Telnet 端口必须为数字')
+        if not config['apply_cmds']:
+            raise Exception('请至少填写一条Telnet配置命令')
+        if require_restore and not config['restore_cmds']:
+            raise Exception('请至少填写一条Telnet还原命令')
+        return config
+
+    def _run_telnet_commands(self, commands, action_name):
+        config = self.telnet_config
+        print2(f'Telnet {action_name}开始，目标 {config["host"]}:{config["port"]}')
+        self.telnet.connect(
+            config['host'],
+            config['port'],
+            config['username'],
+            config['password'],
+            config['prompt'],
+        )
+        try:
+            self.telnet.run_commands(commands)
+        finally:
+            self.telnet.close()
+        print2(f'Telnet {action_name}完成')
+
+    def test_telnet(self, event):
+        old_is_iperf = getattr(self, 'is_iperf', False)
+        try:
+            self.is_iperf = True
+            self.telnet_config = self._get_telnet_config()
+            self._run_telnet_commands(self.telnet_config['apply_cmds'], '配置验证')
+            self._run_telnet_commands(self.telnet_config['restore_cmds'], '还原验证')
+            wx.MessageBox('Telnet连接和命令验证成功')
+        except Exception as e:
+            print2(traceback.format_exc())
+            wx.MessageBox(f'Telnet验证失败: {e}')
+        finally:
+            self.is_iperf = old_is_iperf
 
     '''公共部分'''
 
@@ -534,6 +615,12 @@ class robot_wifi(MyFrame):
         if not self._must_mess(['stream time', 'iperf port'],
                                [self.stream_time, self.iperf_port], 'param'):
             return False
+        try:
+            self.telnet_config = self._get_telnet_config()
+        except Exception as e:
+            print2(str(e))
+            wx.MessageBox(str(e))
+            return
         self.ipe_c.set_iperf_port(self.iperf_port)
         self.rem_c.send_data(iperf_port=self.iperf_port)
         self.rem_c.send_data(onu_ip=self.onu_ip)
@@ -593,6 +680,14 @@ class robot_wifi(MyFrame):
             'server_pc':self.server_PC ,
             'server_port' :self.remote_port,
             'iperf_args' : self.iperf_args,
+            'telnet_enable': ['1' if self.checkBox_telnet_enable.IsChecked() else '0'][0],
+            'telnet_host': self.text_telnet_host.GetValue().strip(),
+            'telnet_port': self.text_telnet_port.GetValue().strip(),
+            'telnet_username': self.text_telnet_username.GetValue().strip(),
+            'telnet_password': self.text_telnet_password.GetValue(),
+            'telnet_prompt': self.text_telnet_prompt.GetValue().strip() or '#',
+            'telnet_apply_cmds': self.text_telnet_apply_cmds.GetValue(),
+            'telnet_restore_cmds': self.text_telnet_restore_cmds.GetValue(),
             'iperf_test_num' : self.iperf_test_num,
             'room_test_pois': self.room_test_pois,
             'distance_test_pois':self.distance_test_pois,
@@ -621,7 +716,12 @@ class robot_wifi(MyFrame):
                                 f.write(f'#{k}参考值{eval(k)}\n')
                                 f.write(f"{k}={init_txt_d[k]}\n")
                         else:
-                            f.write(f"{k}='{init_txt_d[k]}'\n")
+                            if k in ['telnet_enable', 'telnet_host', 'telnet_port', 'telnet_username',
+                                     'telnet_password', 'telnet_prompt', 'telnet_apply_cmds',
+                                     'telnet_restore_cmds']:
+                                f.write(f"{k}={repr(init_txt_d[k])}\n")
+                            else:
+                                f.write(f"{k}='{init_txt_d[k]}'\n")
                         is_tag = True
                         break
                 if not is_tag:
@@ -1549,6 +1649,10 @@ class robot_wifi(MyFrame):
 
                 self.send_liu_list = []
                 self.recept_liu_list = []
+                self.stage_stats = {
+                    '原始': {'send': [], 'recv': []},
+                    '改参后': {'send': [], 'recv': []},
+                }
 
                 self.liu_test_d = {'average_send': [], 'average_recept': [], 'max_send': [], 'max_recept': []}
 
@@ -1641,22 +1745,7 @@ class robot_wifi(MyFrame):
                             self.iperf_test_dic['WIFI MAC'] = mac
                             self.ping_test_dic['WIFI MAC'] = mac
                             try:
-                                # ============== 关键修改：整合iperf和ping测试 ==============
-                                if self.is_iperf and self.is_ping:
-                                    # 模式1: iperf和ping同时测试
-                                    print2(
-                                        f'第{i}次：开始ping和iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
-                                    self._execute_combined_iperf_ping(i, display_name)
-                                elif self.is_iperf:
-                                    # 模式2: 只进行iperf测试
-                                    print2(
-                                        f'第{i}次：开始单独iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
-                                    self._iperf_test(self.ssid_text)
-                                elif self.is_ping:
-                                    # 模式3: 只进行ping测试
-                                    print2(
-                                        f'第{i}次：开始单独ping测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
-                                    self._execute_ping_only_at_point(i, display_name)
+                                self._execute_point_cycle_with_optional_telnet(i, display_name)
                             except Exception as e:
                                 if self.is_iperf:
                                     if self.iperf_test_dic['WIFI接收(上传)(Mbps)'] == '':
@@ -1668,23 +1757,6 @@ class robot_wifi(MyFrame):
                                     self.iperf_test_dic['发送包数'] = f'失败{e}'
                                     self._write_ping_xls()
                         if self.is_iperf:
-                            if i == num:
-                                if len(self.send_liu_list) > 0:
-                                    self.iperf_test_dic[
-                                        '平均WIFI发送(下载)(Mbps)'] = f"{sum(self.send_liu_list) / len(self.send_liu_list):0.2f}"
-                                    self.iperf_test_dic['最大WIFI发送(下载)(Mbps)'] = max(self.send_liu_list)
-                                if len(self.recept_liu_list) > 0:
-                                    self.iperf_test_dic[
-                                        '平均WIFI接收(上传)(Mbps)'] = f"{sum(self.recept_liu_list) / len(self.recept_liu_list):0.2f}"
-
-                                    self.iperf_test_dic['最大WIFI接收(上传)(Mbps)'] = max(self.recept_liu_list)
-                                for k in ['平均WIFI发送(下载)(Mbps)', '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)',
-                                          '最大WIFI接收(上传)(Mbps)']:
-                                    if self.iperf_test_dic[k]:
-                                        if float(self.iperf_test_dic[k]) < self.iperf_test_dic['网卡协商速率(Mbps)'] / 2:
-                                            self.exc.write_value(self.line, self.title_d[k], self.iperf_test_dic[k], True)
-                                        else:
-                                            self.exc.write_value(self.line, self.title_d[k], self.iperf_test_dic[k])
                             print2(f'{display_name}第{i}次打流结束')
                         print2(f'{display_name}第{i}次测试结束')
                         if self.is_iperf:
@@ -1837,6 +1909,7 @@ class robot_wifi(MyFrame):
 
             # ============== 5. 写入iperf结果到Excel ==============
             self._write_xls()
+            self._update_stage_summary_if_needed(test_cycle_num)
 
             print2(f'第{test_cycle_num}次测试完成（iperf+ping）')
 
@@ -1991,6 +2064,90 @@ class robot_wifi(MyFrame):
             })
             self._write_ping_xls()
 
+    def _execute_point_cycle_with_optional_telnet(self, test_cycle_num, display_name):
+        self._run_single_test_stage(test_cycle_num, display_name, '原始')
+        if not self.telnet_config.get('enabled'):
+            return
+
+        telnet_changed = False
+        try:
+            telnet_changed = True
+            try:
+                self._run_telnet_commands(self.telnet_config['apply_cmds'], '配置')
+            except Exception as e:
+                print2(f'Telnet配置失败: {e}')
+                self.current_test_stage = '改参后'
+                self.iperf_test_dic['测试阶段'] = '改参后'
+                self.ping_test_dic['测试阶段'] = '改参后'
+                if self.is_iperf:
+                    self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'Telnet配置失败: {e}'
+                    self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'Telnet配置失败: {e}'
+                    self._write_xls()
+                return
+            self._run_single_test_stage(test_cycle_num, display_name, '改参后')
+        finally:
+            if telnet_changed:
+                try:
+                    self._run_telnet_commands(self.telnet_config['restore_cmds'], '还原')
+                except Exception as e:
+                    print2(f'Telnet还原失败，设备参数可能未恢复: {e}')
+                    if self.is_iperf:
+                        self.iperf_test_dic['测试阶段'] = '改参后'
+                        self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'Telnet还原失败: {e}'
+                        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'Telnet还原失败: {e}'
+                        self.exc.write_value(self.line, self.title_d['测试阶段'], '改参后')
+                        self.exc.write_value(self.line, self.title_d['WIFI接收(上传)(Mbps)'],
+                                             self.iperf_test_dic['WIFI接收(上传)(Mbps)'], True)
+                        self.exc.write_value(self.line, self.title_d['WIFI发送(下载)(Mbps)'],
+                                             self.iperf_test_dic['WIFI发送(下载)(Mbps)'], True)
+
+    def _run_single_test_stage(self, test_cycle_num, display_name, stage_name):
+        self.current_test_stage = stage_name
+        self.iperf_test_dic['测试阶段'] = stage_name
+        self.ping_test_dic['测试阶段'] = stage_name
+        self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = ''
+        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = ''
+        self.iperf_test_dic['平均WIFI发送(下载)(Mbps)'] = ''
+        self.iperf_test_dic['平均WIFI接收(上传)(Mbps)'] = ''
+        self.iperf_test_dic['最大WIFI发送(下载)(Mbps)'] = ''
+        self.iperf_test_dic['最大WIFI接收(上传)(Mbps)'] = ''
+
+        if self.is_iperf and self.is_ping:
+            print2(f'第{test_cycle_num}次：开始{stage_name}阶段 ping和iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
+            self._execute_combined_iperf_ping(test_cycle_num, display_name)
+        elif self.is_iperf:
+            print2(f'第{test_cycle_num}次：开始{stage_name}阶段单独iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
+            self._iperf_test(self.ssid_text)
+            self._update_stage_summary_if_needed(test_cycle_num)
+        elif self.is_ping:
+            print2(f'第{test_cycle_num}次：开始{stage_name}阶段单独ping测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
+            self._execute_ping_only_at_point(test_cycle_num, display_name)
+
+    def _update_stage_summary_if_needed(self, test_cycle_num):
+        if not self.is_iperf or test_cycle_num != self.iperf_test_num:
+            return
+
+        stats = self.stage_stats.get(self.current_test_stage, {})
+        send_values = stats.get('send', [])
+        recv_values = stats.get('recv', [])
+
+        if send_values:
+            self.iperf_test_dic['平均WIFI发送(下载)(Mbps)'] = f"{sum(send_values) / len(send_values):0.2f}"
+            self.iperf_test_dic['最大WIFI发送(下载)(Mbps)'] = max(send_values)
+        if recv_values:
+            self.iperf_test_dic['平均WIFI接收(上传)(Mbps)'] = f"{sum(recv_values) / len(recv_values):0.2f}"
+            self.iperf_test_dic['最大WIFI接收(上传)(Mbps)'] = max(recv_values)
+
+        for key in ['平均WIFI发送(下载)(Mbps)', '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)',
+                    '最大WIFI接收(上传)(Mbps)']:
+            value = self.iperf_test_dic.get(key)
+            if not value:
+                continue
+            if float(value) < self.iperf_test_dic['网卡协商速率(Mbps)'] / 2:
+                self.exc.write_value(self.line, self.title_d[key], value, True)
+            else:
+                self.exc.write_value(self.line, self.title_d[key], value)
+
     def _process_ping_result_for_cycle(self, ping_result, test_cycle_num):
         """处理单个测试周期的ping结果"""
         try:
@@ -2132,8 +2289,10 @@ class robot_wifi(MyFrame):
                 if self.iperf_test_dic['网卡协商速率(Mbps)']:
                     if k == 'WIFI发送(下载)(Mbps)':
                         self.send_liu_list.append(float(self.iperf_test_dic[k]))
+                        self.stage_stats[self.current_test_stage]['send'].append(float(self.iperf_test_dic[k]))
                     elif k == 'WIFI接收(上传)(Mbps)':
                         self.recept_liu_list.append(float(self.iperf_test_dic[k]))
+                        self.stage_stats[self.current_test_stage]['recv'].append(float(self.iperf_test_dic[k]))
                     if self.iperf_test_dic[k]:
                         if float(self.iperf_test_dic[k]) < self.iperf_test_dic['网卡协商速率(Mbps)'] / 2:
                             self.exc.write_value(line, self.title_d[k], self.iperf_test_dic[k], True)

@@ -2,3 +2,4 @@ Tools/
 __pycache__/
 *.zip
 .idea/
+mylib/report/log/*.txt

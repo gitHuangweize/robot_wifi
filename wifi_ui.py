@@ -638,6 +638,101 @@ class MyFrame(wx.Frame):
 
         bSizer455.Add(bSizer4521422, 0, 0, 5)
 
+        bSizer_telnet_enable = wx.BoxSizer(wx.HORIZONTAL)
+
+        self.checkBox_telnet_enable = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"启用Telnet二阶段测试", wx.DefaultPosition,
+                                                  wx.DefaultSize, 0)
+        tmp = [True if telnet_enable == '1' else False]
+        self.checkBox_telnet_enable.SetValue(tmp[0])
+        bSizer_telnet_enable.Add(self.checkBox_telnet_enable, 0, wx.ALL, 5)
+
+        self.button_test_telnet = wx.Button(self.m_panel4, wx.ID_ANY, u"测试Telnet", wx.DefaultPosition,
+                                            wx.DefaultSize, 0)
+        bSizer_telnet_enable.Add(self.button_test_telnet, 0, wx.ALL, 5)
+
+        bSizer455.Add(bSizer_telnet_enable, 0, 0, 5)
+
+        bSizer_telnet_conn = wx.BoxSizer(wx.HORIZONTAL)
+
+        self.m_staticText_telnet_host = wx.StaticText(self.m_panel4, wx.ID_ANY, u"Telnet IP", wx.DefaultPosition,
+                                                      wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
+        self.m_staticText_telnet_host.Wrap(-1)
+        bSizer_telnet_conn.Add(self.m_staticText_telnet_host, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.text_telnet_host = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_host, wx.DefaultPosition,
+                                            wx.Size(120, -1), 0)
+        bSizer_telnet_conn.Add(self.text_telnet_host, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.m_staticText_telnet_port = wx.StaticText(self.m_panel4, wx.ID_ANY, u"Port", wx.DefaultPosition,
+                                                      wx.Size(50, -1), wx.ALIGN_CENTER_HORIZONTAL)
+        self.m_staticText_telnet_port.Wrap(-1)
+        bSizer_telnet_conn.Add(self.m_staticText_telnet_port, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.text_telnet_port = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_port, wx.DefaultPosition,
+                                            wx.Size(70, -1), 0)
+        bSizer_telnet_conn.Add(self.text_telnet_port, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.m_staticText_telnet_prompt = wx.StaticText(self.m_panel4, wx.ID_ANY, u"提示符", wx.DefaultPosition,
+                                                        wx.Size(60, -1), wx.ALIGN_CENTER_HORIZONTAL)
+        self.m_staticText_telnet_prompt.Wrap(-1)
+        bSizer_telnet_conn.Add(self.m_staticText_telnet_prompt, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.text_telnet_prompt = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_prompt, wx.DefaultPosition,
+                                              wx.Size(60, -1), 0)
+        bSizer_telnet_conn.Add(self.text_telnet_prompt, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        bSizer455.Add(bSizer_telnet_conn, 0, 0, 5)
+
+        bSizer_telnet_auth = wx.BoxSizer(wx.HORIZONTAL)
+
+        self.m_staticText_telnet_username = wx.StaticText(self.m_panel4, wx.ID_ANY, u"用户名", wx.DefaultPosition,
+                                                          wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
+        self.m_staticText_telnet_username.Wrap(-1)
+        bSizer_telnet_auth.Add(self.m_staticText_telnet_username, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.text_telnet_username = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_username, wx.DefaultPosition,
+                                                wx.Size(120, -1), 0)
+        bSizer_telnet_auth.Add(self.text_telnet_username, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.m_staticText_telnet_password = wx.StaticText(self.m_panel4, wx.ID_ANY, u"密码", wx.DefaultPosition,
+                                                          wx.Size(60, -1), wx.ALIGN_CENTER_HORIZONTAL)
+        self.m_staticText_telnet_password.Wrap(-1)
+        bSizer_telnet_auth.Add(self.m_staticText_telnet_password, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.text_telnet_password = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_password, wx.DefaultPosition,
+                                                wx.Size(180, -1), wx.TE_PASSWORD)
+        bSizer_telnet_auth.Add(self.text_telnet_password, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        bSizer455.Add(bSizer_telnet_auth, 0, 0, 5)
+
+        bSizer_telnet_apply = wx.BoxSizer(wx.HORIZONTAL)
+
+        self.m_staticText_telnet_apply = wx.StaticText(self.m_panel4, wx.ID_ANY, u"配置命令", wx.DefaultPosition,
+                                                       wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
+        self.m_staticText_telnet_apply.Wrap(-1)
+        bSizer_telnet_apply.Add(self.m_staticText_telnet_apply, 0, wx.ALIGN_TOP | wx.ALL, 5)
+
+        self.text_telnet_apply_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_apply_cmds,
+                                                  wx.DefaultPosition, wx.Size(420, 70), wx.TE_MULTILINE)
+        self.text_telnet_apply_cmds.SetHint('一行一条命令')
+        bSizer_telnet_apply.Add(self.text_telnet_apply_cmds, 0, wx.ALL, 5)
+
+        bSizer455.Add(bSizer_telnet_apply, 0, 0, 5)
+
+        bSizer_telnet_restore = wx.BoxSizer(wx.HORIZONTAL)
+
+        self.m_staticText_telnet_restore = wx.StaticText(self.m_panel4, wx.ID_ANY, u"还原命令", wx.DefaultPosition,
+                                                         wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
+        self.m_staticText_telnet_restore.Wrap(-1)
+        bSizer_telnet_restore.Add(self.m_staticText_telnet_restore, 0, wx.ALIGN_TOP | wx.ALL, 5)
+
+        self.text_telnet_restore_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_restore_cmds,
+                                                    wx.DefaultPosition, wx.Size(420, 70), wx.TE_MULTILINE)
+        self.text_telnet_restore_cmds.SetHint('一行一条命令')
+        bSizer_telnet_restore.Add(self.text_telnet_restore_cmds, 0, wx.ALL, 5)
+
+        bSizer455.Add(bSizer_telnet_restore, 0, 0, 5)
+
 
         # bSizer45214221 = wx.BoxSizer(wx.HORIZONTAL)
         #
