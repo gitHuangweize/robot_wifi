@@ -71,9 +71,9 @@ class MyFrame(wx.Frame):
 
         bSizer831.SetMinSize(wx.Size(-1, 150))
 
-        bSizer411.Add(bSizer831, 1, wx.ALIGN_RIGHT | wx.EXPAND, 5)
+        bSizer411.Add(bSizer831, 1, wx.EXPAND, 5)
 
-        bSizer4721.Add(bSizer411, 1, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND | wx.ALIGN_CENTER_VERTICAL, 5)
+        bSizer4721.Add(bSizer411, 1, wx.EXPAND, 5)
 
         bSizer391.Add(bSizer4721, 0, wx.EXPAND, 5)
 
@@ -173,7 +173,7 @@ class MyFrame(wx.Frame):
 
         bSizer4521.Add(self.text_ssid24, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer4521, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer4521, 0, wx.EXPAND, 5)
 
         bSizer45212 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -186,7 +186,7 @@ class MyFrame(wx.Frame):
         self.text_psw24 = wx.TextCtrl(self.m_panel71, wx.ID_ANY, u"%s" % psw24, wx.DefaultPosition, wx.Size(-1, -1), 0)
         bSizer45212.Add(self.text_psw24, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer45212, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer45212, 0, wx.EXPAND, 5)
 
         bSizer45211 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -201,7 +201,7 @@ class MyFrame(wx.Frame):
 
         bSizer45211.Add(self.text_ssid5, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer45211, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer45211, 0, wx.EXPAND, 5)
 
         bSizer452121 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -214,7 +214,7 @@ class MyFrame(wx.Frame):
         self.text_psw5 = wx.TextCtrl(self.m_panel71, wx.ID_ANY, u"%s" % psw5, wx.DefaultPosition, wx.Size(-1, -1), 0)
         bSizer452121.Add(self.text_psw5, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer452121, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer452121, 0, wx.EXPAND, 5)
 
         bSizer4521 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -230,7 +230,7 @@ class MyFrame(wx.Frame):
 
         bSizer4521.Add(self.text_ssid6, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer4521, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer4521, 0, wx.EXPAND, 5)
 
         bSizer45212 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -243,7 +243,7 @@ class MyFrame(wx.Frame):
         self.text_psw6 = wx.TextCtrl(self.m_panel71, wx.ID_ANY, u"%s" % psw6, wx.DefaultPosition, wx.Size(-1, -1), 0)
         bSizer45212.Add(self.text_psw6, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer45212, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer45212, 0, wx.EXPAND, 5)
 
         bSizer31 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -303,7 +303,7 @@ class MyFrame(wx.Frame):
 
         bSizer451.Add(self.text_encryption, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer451, 0, wx.EXPAND | wx.ALIGN_CENTER_HORIZONTAL, 5)
+        self.client_left.Add(bSizer451, 0, wx.EXPAND, 5)
 
         bSizer453 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -319,7 +319,7 @@ class MyFrame(wx.Frame):
 
         bSizer453.Add(self.text_wifi, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer453, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer453, 0, wx.EXPAND, 5)
 
         bSizer452 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -335,7 +335,7 @@ class MyFrame(wx.Frame):
 
         bSizer452.Add(self.text_wireless_power, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer452, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer452, 0, wx.EXPAND, 5)
 
         bSizer45 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -351,7 +351,7 @@ class MyFrame(wx.Frame):
 
         bSizer45.Add(self.text_poi, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer45, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer45, 0, wx.EXPAND, 5)
 
         bSizer9011 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -368,7 +368,7 @@ class MyFrame(wx.Frame):
         bSizer9011.Add(self.text_liu_num, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
         #
         #
-        self.client_left.Add(bSizer9011, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer9011, 0, wx.EXPAND, 5)
 
         bSizer45214 = wx.BoxSizer(wx.HORIZONTAL)
 
@@ -384,7 +384,7 @@ class MyFrame(wx.Frame):
 
         bSizer45214.Add(self.text_start_time, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
-        self.client_left.Add(bSizer45214, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        self.client_left.Add(bSizer45214, 0, wx.EXPAND, 5)
         #
         # bSizer452141 = wx.BoxSizer( wx.HORIZONTAL )
         #
@@ -458,7 +458,7 @@ class MyFrame(wx.Frame):
 
         self.client_left.Add(bSizer54, 1, wx.EXPAND, 5)
 
-        bSizer472.Add(self.client_left, 1, wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND | wx.ALIGN_CENTER_VERTICAL, 5)
+        bSizer472.Add(self.client_left, 1, wx.EXPAND, 5)
 
         bSizer39.Add(bSizer472, 0, wx.EXPAND, 5)
 
@@ -511,7 +511,9 @@ class MyFrame(wx.Frame):
         self.m_panel71.Layout()
         bSizer39.Fit(self.m_panel71)
         self.wifi.AddPage(self.m_panel71, u"client", False)
-        self.m_panel4 = wx.Panel(self.wifi, wx.ID_ANY, wx.DefaultPosition, wx.DefaultSize, wx.TAB_TRAVERSAL)
+        self.m_panel4 = wx.ScrolledWindow(self.wifi, wx.ID_ANY, wx.DefaultPosition, wx.DefaultSize,
+                                          wx.HSCROLL | wx.VSCROLL | wx.TAB_TRAVERSAL)
+        self.m_panel4.SetScrollRate(5, 5)
         bSizer44 = wx.BoxSizer(wx.VERTICAL)
 
         bSizer455 = wx.BoxSizer(wx.VERTICAL)
@@ -1052,11 +1054,12 @@ class MyFrame(wx.Frame):
 
 
 
-        bSizer44.Add(bSizer455, 1, 0, 5)
+        bSizer44.Add(bSizer455, 1, wx.EXPAND | wx.ALL, 5)
 
         self.m_panel4.SetSizer(bSizer44)
         self.m_panel4.Layout()
         bSizer44.Fit(self.m_panel4)
+        self.m_panel4.FitInside()
         self.wifi.AddPage(self.m_panel4, u"param", True)
         # self.m_panel3 = wx.Panel( self.wifi, wx.ID_ANY, wx.DefaultPosition, wx.DefaultSize, wx.TAB_TRAVERSAL )
         # bSizer58 = wx.BoxSizer( wx.VERTICAL )
@@ -1070,7 +1073,7 @@ class MyFrame(wx.Frame):
         # bSizer58.Fit( self.m_panel3 )
         # self.wifi.AddPage( self.m_panel3, u"help", False )
 
-        bSizer19.Add(self.wifi, 1, wx.ALL | wx.ALIGN_CENTER_HORIZONTAL | wx.EXPAND, 5)
+        bSizer19.Add(self.wifi, 1, wx.ALL | wx.EXPAND, 5)
 
         bSizer59 = wx.BoxSizer(wx.VERTICAL)
 
