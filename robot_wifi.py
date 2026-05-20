@@ -3,6 +3,7 @@ import os
 import re
 import time
 import traceback
+import ast
 
 from wifi_ui import MyFrame
 import wx
@@ -177,6 +178,18 @@ class robot_wifi(MyFrame):
 
     def _parse_telnet_commands(self, text):
         return [line.strip() for line in text.splitlines() if line.strip()]
+
+    def _parse_poi_list(self, text, field_name):
+        text = text.strip()
+        if not text:
+            return []
+        try:
+            value = ast.literal_eval(text)
+        except Exception:
+            raise ValueError(f'{field_name}格式错误{text},请用英文符号')
+        if not isinstance(value, list):
+            raise ValueError(f'{field_name}格式错误{text},请用列表')
+        return value
 
     def _get_telnet_config(self, require_restore=True):
         config = {
@@ -632,26 +645,25 @@ class robot_wifi(MyFrame):
         self.distance_test_pois = self.text_distance_test_pois.GetValue()
         self.circle_test_pois = self.text_circle_test_pois.GetValue()
         try:
-            self.room_test_pois = eval(self.room_test_pois)
-
-        except:
-            wx.MessageBox(f'穿墙测试点格式错误{self.room_test_pois},请用英文符号')
+            self.room_test_pois = self._parse_poi_list(self.room_test_pois, '穿墙测试点')
+        except ValueError as e:
+            wx.MessageBox(str(e))
             return
 
         print2(f'穿墙测试点: {self.room_test_pois}')
 
         try:
-            self.distance_test_pois = eval(self.distance_test_pois)
-        except:
-            wx.MessageBox(f'长距离测试点格式错误{self.distance_test_pois},请用英文符号')
+            self.distance_test_pois = self._parse_poi_list(self.distance_test_pois, '长距离测试点')
+        except ValueError as e:
+            wx.MessageBox(str(e))
             return
 
         print2(f'长距离测试点: {self.distance_test_pois}')
 
         try:
-            self.circle_test_pois = eval(self.circle_test_pois)
-        except:
-            wx.MessageBox(f'穿墙测试点格式错误{self.circle_test_pois},请用英文符号')
+            self.circle_test_pois = self._parse_poi_list(self.circle_test_pois, '拐角测试点')
+        except ValueError as e:
+            wx.MessageBox(str(e))
             return
         print2(f'拐角测试点: {self.circle_test_pois}')
 
@@ -1072,12 +1084,12 @@ class robot_wifi(MyFrame):
         # 获取漫游测试点
         self.roaming_test_pois = self.text_roaming_test_pois.GetValue()
         try:
-            self.roaming_test_pois = eval(self.roaming_test_pois)
+            self.roaming_test_pois = self._parse_poi_list(self.roaming_test_pois, '漫游测试点')
             if not isinstance(self.roaming_test_pois, list) or len(self.roaming_test_pois) < 2:
                 wx.MessageBox('漫游测试点必须是至少包含2个点的列表')
                 return
-        except:
-            wx.MessageBox(f'漫游测试点格式错误{self.roaming_test_pois},请用列表')
+        except ValueError as e:
+            wx.MessageBox(str(e))
             return
 
 

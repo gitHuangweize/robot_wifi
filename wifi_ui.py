@@ -23,7 +23,7 @@ with open(init_txt, encoding='utf-8') as f:
 class MyFrame(wx.Frame):
 
     def __init__(self, parent):
-        wx.Frame.__init__(self, parent, id=wx.ID_ANY, title=u"robot wifi 260126", pos=wx.DefaultPosition,
+        wx.Frame.__init__(self, parent, id=wx.ID_ANY, title=u"robot wifi 260520 hhh", pos=wx.DefaultPosition,
                           size=wx.Size(1000, 750), style=wx.DEFAULT_FRAME_STYLE | wx.TAB_TRAVERSAL)
 
         self.SetSizeHints(wx.DefaultSize, wx.DefaultSize)
@@ -99,7 +99,7 @@ class MyFrame(wx.Frame):
 
         self.button_clear_log_server = wx.Button(self.m_panel72, wx.ID_ANY, u"Clear Log", wx.DefaultPosition,
                                                  wx.DefaultSize, 0)
-        bSizer901111.Add(self.button_clear_log_server, 0, wx.ALL | wx.ALIGN_CENTER_HORIZONTAL | wx.ALIGN_BOTTOM, 5)
+        bSizer901111.Add(self.button_clear_log_server, 0, wx.ALL | wx.ALIGN_BOTTOM, 5)
 
         bSizer401.Add(bSizer901111, 0, wx.EXPAND, 5)
 
@@ -493,7 +493,7 @@ class MyFrame(wx.Frame):
 
         self.button_clear_log_client = wx.Button(self.m_panel71, wx.ID_ANY, u"Clear Log", wx.DefaultPosition,
                                                  wx.DefaultSize, 0)
-        bSizer90111.Add(self.button_clear_log_client, 0, wx.ALL | wx.ALIGN_CENTER_HORIZONTAL | wx.ALIGN_BOTTOM, 5)
+        bSizer90111.Add(self.button_clear_log_client, 0, wx.ALL | wx.ALIGN_BOTTOM, 5)
 
         bSizer40.Add(bSizer90111, 0, wx.EXPAND, 5)
 
