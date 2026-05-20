@@ -179,6 +179,12 @@ class robot_wifi(MyFrame):
     def _parse_telnet_commands(self, text):
         return [line.strip() for line in text.splitlines() if line.strip()]
 
+    def _truncate_telnet_output(self, text, max_len=600):
+        text = text.replace('\r', '').strip()
+        if len(text) <= max_len:
+            return text
+        return text[:max_len] + ' ...<truncated>'
+
     def _parse_poi_list(self, text, field_name):
         text = text.strip()
         if not text:
@@ -227,22 +233,35 @@ class robot_wifi(MyFrame):
             config['prompt'],
         )
         try:
-            self.telnet.run_commands(commands)
+            for cmd in commands:
+                cmd = cmd.strip()
+                if not cmd:
+                    continue
+                print2(f'Telnet执行命令: {cmd}')
+                try:
+                    output = self.telnet.run_command(cmd)
+                except Exception as e:
+                    print2(f'Telnet命令失败: {cmd} -> {e}')
+                    raise Exception(f'Telnet命令失败: {cmd} -> {e}')
+                print2(f'Telnet返回: {self._truncate_telnet_output(output)}')
         finally:
             self.telnet.close()
         print2(f'Telnet {action_name}完成')
 
     def test_telnet(self, event):
+        threading.Thread(target=self._test_telnet_worker, daemon=True).start()
+
+    def _test_telnet_worker(self):
         old_is_iperf = getattr(self, 'is_iperf', False)
         try:
             self.is_iperf = True
             self.telnet_config = self._get_telnet_config()
             self._run_telnet_commands(self.telnet_config['apply_cmds'], '配置验证')
             self._run_telnet_commands(self.telnet_config['restore_cmds'], '还原验证')
-            wx.MessageBox('Telnet连接和命令验证成功')
+            wx.CallAfter(wx.MessageBox, 'Telnet连接和命令验证成功')
         except Exception as e:
             print2(traceback.format_exc())
-            wx.MessageBox(f'Telnet验证失败: {e}')
+            wx.CallAfter(wx.MessageBox, f'Telnet验证失败: {e}')
         finally:
             self.is_iperf = old_is_iperf
 
