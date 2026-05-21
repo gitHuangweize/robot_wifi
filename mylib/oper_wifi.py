@@ -442,8 +442,9 @@ class oper_wifi():
         # time.sleep(5)
 
     def get_wifi_mac(self):
-        os.system('chcp 65001')
-        a = os.popen('netsh wlan show interfaces').read()
+        a, err = run_cmd_text('netsh wlan show interfaces')
+        if err.strip():
+            print2('netsh wlan show interfaces stderr', err)
         # print2(a)
         # rs = a.split('策略允许的 QoS 映射')
         rs = a.split('QoS Map Allowed by Policy')

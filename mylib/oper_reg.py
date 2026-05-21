@@ -26,7 +26,7 @@ def delete_process(port):
     cmd = 'netstat -aon | findstr "[^0-9]%s[^0-9]"' % port
     child = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE,startupinfo=startupinfo)
     outs = child.communicate()
-    rr = outs[0].decode('gbk')
+    rr = decode_cmd_output(outs[0])
     print2(rr, len(rr))
     if len(rr) > 0:
         rr = rr.split('\n')
@@ -38,7 +38,7 @@ def delete_process(port):
                 child = subprocess.Popen('taskkill /f /pid %s' % pid, shell=True, stdout=subprocess.PIPE,startupinfo=startupinfo)
                 try:
                     outs = child.communicate(timeout=5)
-                    print2(outs[0].decode('gbk'))
+                    print2(decode_cmd_output(outs[0]))
                     return True
                 except:
                     print2('fail', time.time())

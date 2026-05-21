@@ -12,16 +12,33 @@ startupinfo.dwFlags = subprocess.CREATE_NEW_CONSOLE | subprocess.STARTF_USESHOWW
 startupinfo.wShowWindow = subprocess.SW_HIDE
 
 
+def decode_cmd_output(raw):
+    for encoding in ('utf-8', 'gbk', 'mbcs'):
+        try:
+            return raw.decode(encoding)
+        except Exception:
+            pass
+    return raw.decode('utf-8', errors='replace')
+
+
+def run_cmd_text(cmd, startupinfo_obj=None, shell=True):
+    process = subprocess.Popen(
+        cmd,
+        shell=shell,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        startupinfo=startupinfo_obj or startupinfo,
+    )
+    stdout, stderr = process.communicate()
+    return decode_cmd_output(stdout or b''), decode_cmd_output(stderr or b'')
+
+
 def send_cmd(cmd):
     print2(cmd)
-    process = subprocess.Popen(cmd,
-                               stdout=subprocess.PIPE, startupinfo=startupinfo)
-    outs = process.communicate()
-    try:
-        t = outs[0].decode('gbk')
-    except:
-        t = outs[0].decode('utf-8')
+    t, err = run_cmd_text(cmd, startupinfo_obj=startupinfo)
     print2(t)
+    if err.strip():
+        print2(err)
     return t
 
 

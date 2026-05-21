@@ -1,5 +1,5 @@
-Tools/
 __pycache__/
+Tools/
 *.zip
 .idea/
 mylib/report/log/*.txt
