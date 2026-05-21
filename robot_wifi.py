@@ -14,7 +14,7 @@ from mylib.mythread import *
 sheetName = '打流结果'
 # wifi最大速率，平均速率，放到第三次那一行里面
 iperf_title_l = ['测试项', '机器人位置', '次数', '频段', 'WIFI功率', 'WIFI MAC' ,'WIFI发送(下载)(Mbps)', 'WIFI接收(上传)(Mbps)', '平均WIFI发送(下载)(Mbps)',
-           '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)', '最大WIFI接收(上传)(Mbps)', '测试阶段', '网卡协商速率(Mbps)', '加密方式',
+           '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)', '最大WIFI接收(上传)(Mbps)', '测试阶段', '测试方向', '网卡协商速率(Mbps)', '加密方式',
            '写入时间']
 # 修改ping标题列表，添加打流次数信息
 ping_title_l = ['测试内容','机器人位置', '打流次数', '频段','WIFI MAC', 'ping开始时间', 'ping结束时间',
@@ -2096,6 +2096,39 @@ class robot_wifi(MyFrame):
             self._write_ping_xls()
 
     def _execute_point_cycle_with_optional_telnet(self, test_cycle_num, display_name):
+        if self.is_ping:
+            self._execute_stage_cycle_with_optional_telnet(test_cycle_num, display_name)
+            return
+
+        for direction in ['rx', 'tx']:
+            self._run_single_test_stage(test_cycle_num, display_name, '原始', direction)
+            if not self.telnet_config.get('enabled'):
+                continue
+
+            telnet_changed = False
+            apply_failed = False
+            try:
+                telnet_changed = True
+                try:
+                    self._run_telnet_commands(self.telnet_config['apply_cmds'], f'{direction}配置')
+                except Exception as e:
+                    apply_failed = True
+                    print2(f'Telnet配置失败: {e}')
+                    self._write_telnet_failure_result('改参后', direction, f'Telnet配置失败: {e}')
+                    return
+
+                self._run_single_test_stage(test_cycle_num, display_name, '改参后', direction)
+            finally:
+                if telnet_changed:
+                    try:
+                        self._run_telnet_commands(self.telnet_config['restore_cmds'], f'{direction}还原')
+                    except Exception as e:
+                        print2(f'Telnet还原失败，设备参数可能未恢复: {e}')
+                        if not apply_failed:
+                            self._write_telnet_failure_result('改参后', direction, f'Telnet还原失败: {e}')
+                        return
+
+    def _execute_stage_cycle_with_optional_telnet(self, test_cycle_num, display_name):
         self._run_single_test_stage(test_cycle_num, display_name, '原始')
         if not self.telnet_config.get('enabled'):
             return
@@ -2132,9 +2165,25 @@ class robot_wifi(MyFrame):
                         self.exc.write_value(self.line, self.title_d['WIFI发送(下载)(Mbps)'],
                                              self.iperf_test_dic['WIFI发送(下载)(Mbps)'], True)
 
-    def _run_single_test_stage(self, test_cycle_num, display_name, stage_name):
+    def _write_telnet_failure_result(self, stage_name, direction, message):
         self.current_test_stage = stage_name
+        self.current_test_direction = direction
         self.iperf_test_dic['测试阶段'] = stage_name
+        self.iperf_test_dic['测试方向'] = direction
+        self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = ''
+        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = ''
+        if direction == 'rx':
+            self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = message
+        else:
+            self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = message
+        if self.is_iperf:
+            self._write_xls()
+
+    def _run_single_test_stage(self, test_cycle_num, display_name, stage_name, direction=''):
+        self.current_test_stage = stage_name
+        self.current_test_direction = direction
+        self.iperf_test_dic['测试阶段'] = stage_name
+        self.iperf_test_dic['测试方向'] = direction
         self.ping_test_dic['测试阶段'] = stage_name
         self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = ''
         self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = ''
@@ -2147,8 +2196,9 @@ class robot_wifi(MyFrame):
             print2(f'第{test_cycle_num}次：开始{stage_name}阶段 ping和iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
             self._execute_combined_iperf_ping(test_cycle_num, display_name)
         elif self.is_iperf:
-            print2(f'第{test_cycle_num}次：开始{stage_name}阶段单独iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
-            self._iperf_test(self.ssid_text)
+            direction_text = direction or 'rx+tx'
+            print2(f'第{test_cycle_num}次：开始{stage_name}阶段 {direction_text} 单独iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
+            self._iperf_test(self.ssid_text, direction)
             self._update_stage_summary_if_needed(test_cycle_num)
         elif self.is_ping:
             print2(f'第{test_cycle_num}次：开始{stage_name}阶段单独ping测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
@@ -2313,22 +2363,27 @@ class robot_wifi(MyFrame):
         for k in self.iperf_test_dic.keys():
             if k in tmp_k:
                 print2('llllld', k, type(self.iperf_test_dic[k]), self.iperf_test_dic[k])
+                if self.iperf_test_dic[k] in ['', None]:
+                    continue
                 if isinstance(self.iperf_test_dic[k], str):
                     if '失败' in self.iperf_test_dic[k]:
                         self.exc.write_value(line, self.title_d[k], self.iperf_test_dic[k], True)
                         continue
+                rate_value = float(self.iperf_test_dic[k])
+                if k == 'WIFI发送(下载)(Mbps)':
+                    self.send_liu_list.append(rate_value)
+                    self.stage_stats[self.current_test_stage]['send'].append(rate_value)
+                elif k == 'WIFI接收(上传)(Mbps)':
+                    self.recept_liu_list.append(rate_value)
+                    self.stage_stats[self.current_test_stage]['recv'].append(rate_value)
+
                 if self.iperf_test_dic['网卡协商速率(Mbps)']:
-                    if k == 'WIFI发送(下载)(Mbps)':
-                        self.send_liu_list.append(float(self.iperf_test_dic[k]))
-                        self.stage_stats[self.current_test_stage]['send'].append(float(self.iperf_test_dic[k]))
-                    elif k == 'WIFI接收(上传)(Mbps)':
-                        self.recept_liu_list.append(float(self.iperf_test_dic[k]))
-                        self.stage_stats[self.current_test_stage]['recv'].append(float(self.iperf_test_dic[k]))
-                    if self.iperf_test_dic[k]:
-                        if float(self.iperf_test_dic[k]) < self.iperf_test_dic['网卡协商速率(Mbps)'] / 2:
-                            self.exc.write_value(line, self.title_d[k], self.iperf_test_dic[k], True)
-                        else:
-                            self.exc.write_value(line, self.title_d[k], self.iperf_test_dic[k])
+                    if rate_value < self.iperf_test_dic['网卡协商速率(Mbps)'] / 2:
+                        self.exc.write_value(line, self.title_d[k], self.iperf_test_dic[k], True)
+                    else:
+                        self.exc.write_value(line, self.title_d[k], self.iperf_test_dic[k])
+                else:
+                    self.exc.write_value(line, self.title_d[k], self.iperf_test_dic[k])
 
 
             else:
@@ -2579,11 +2634,11 @@ class robot_wifi(MyFrame):
                     print2('%s，重新尝试远程，已花费%2.f秒' % (text, time.time() - s))
                     self.sleep1(2)
 
-    def _iperf_test(self, text):
+    def _iperf_test(self, text, direction=''):
 
         # if self.iperf_normal:
         print2('客户端作为 iperf 客户端 进行打流测试')
-        self._iperf_test_normal(text)
+        self._iperf_test_normal(text, direction)
 
     def get_iperf_rs_list(self):
         return self.ipe_c.rs_list
@@ -2668,53 +2723,57 @@ class robot_wifi(MyFrame):
         print2('iperf server:\n', s_rs)
         return c_rs
 
-    def _iperf_test_normal(self, text):
+    def _iperf_test_normal(self, text, direction=''):
         cmd = '-t %s ' % self.stream_time + self.iperf_args
-        s_rs = self._iperf_wifi_recept(cmd)
-        try:
-            wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
-        except:
-            print2('打流结果异常，开始检查并重试')
-            cur_conn_wifi_name = self.check_cur_wifi_name()
-            if cur_conn_wifi_name == self.ssid:
-                print2('wifi未断开，获取网卡协商速率后重新打流')
-                self.get_nic_max_speed()
-            else:
-                print2('发现wifi断开，尝试重新连接wifi')
-                self._conn_wifi_more(text, self.start_encrypt)
-            s_rs = self._iperf_wifi_recept(cmd, '第二次')
+        if direction in ['', 'rx']:
+            s_rs = self._iperf_wifi_recept(cmd)
             try:
                 wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
             except:
-                print2('打流失败')
-                self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'打流失败{s_rs[-120:]}'
-                self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'打流失败{s_rs[-120:]}'
-                self._write_xls()
-                return
-        self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = wifi_recept
-        c_rs = self._iperf_wifi_send(cmd)
+                print2('打流结果异常，开始检查并重试')
+                cur_conn_wifi_name = self.check_cur_wifi_name()
+                if cur_conn_wifi_name == self.ssid:
+                    print2('wifi未断开，获取网卡协商速率后重新打流')
+                    self.get_nic_max_speed()
+                else:
+                    print2('发现wifi断开，尝试重新连接wifi')
+                    self._conn_wifi_more(text, self.start_encrypt)
+                s_rs = self._iperf_wifi_recept(cmd, '第二次')
+                try:
+                    wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
+                except:
+                    print2('打流失败')
+                    self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'打流失败{s_rs[-120:]}'
+                    if direction == '':
+                        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'打流失败{s_rs[-120:]}'
+                    self._write_xls()
+                    return
+            self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = wifi_recept
 
-        try:
-            wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')
-        except Exception as e:
-            print2('打流结果异常，开始检查并重试')
-            cur_conn_wifi_name = self.check_cur_wifi_name()
-            if cur_conn_wifi_name == self.ssid:
-                print2('wifi未断开，获取网卡协商速率后重新打流')
-                self.get_nic_max_speed()
-            else:
-                print2('发现wifi断开，尝试重新连接wifi')
-                self._conn_wifi_more(text, self.start_encrypt)
-
-            c_rs = self._iperf_wifi_send(cmd, '第二次')
+        if direction in ['', 'tx']:
+            c_rs = self._iperf_wifi_send(cmd)
             try:
                 wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')
-            except Exception as e:
-                print2('打流失败')
-                self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'打流失败{c_rs[-120:]}'
-                self._write_xls()
-                return
-        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = wifi_send
+            except Exception:
+                print2('打流结果异常，开始检查并重试')
+                cur_conn_wifi_name = self.check_cur_wifi_name()
+                if cur_conn_wifi_name == self.ssid:
+                    print2('wifi未断开，获取网卡协商速率后重新打流')
+                    self.get_nic_max_speed()
+                else:
+                    print2('发现wifi断开，尝试重新连接wifi')
+                    self._conn_wifi_more(text, self.start_encrypt)
+
+                c_rs = self._iperf_wifi_send(cmd, '第二次')
+                try:
+                    wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')
+                except Exception:
+                    print2('打流失败')
+                    self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'打流失败{c_rs[-120:]}'
+                    self._write_xls()
+                    return
+            self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = wifi_send
+
         self._write_xls()
 
     @start_thread()
