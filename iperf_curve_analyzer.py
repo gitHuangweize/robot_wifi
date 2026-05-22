@@ -5,6 +5,7 @@ import csv
 import json
 import os
 import statistics
+from collections import defaultdict
 from dataclasses import dataclass
 
 try:
@@ -439,6 +440,126 @@ def write_batch_csv(output_path, rows):
             writer.writerow(row)
 
 
+def write_grouped_batch_csv(output_path, rows):
+    fieldnames = [
+        'display_name', 'stage_name', 'direction', 'sample_count',
+        'avg_mbps_mean', 'min_mbps_min', 'max_mbps_max',
+        'pit_count_sum', 'deepest_drop_pct_max', 'longest_recovery_sec_max',
+    ]
+    with open(output_path, 'w', encoding='utf-8-sig', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+
+
+def build_grouped_batch_rows(summary_rows):
+    grouped = defaultdict(list)
+    for row in summary_rows:
+        key = (
+            row.get('display_name', ''),
+            row.get('stage_name', ''),
+            row.get('direction', ''),
+        )
+        grouped[key].append(row)
+
+    grouped_rows = []
+    for (display_name, stage_name, direction), rows in grouped.items():
+        grouped_rows.append({
+            'display_name': display_name,
+            'stage_name': stage_name,
+            'direction': direction,
+            'sample_count': len(rows),
+            'avg_mbps_mean': f'{statistics.mean(float(row["avg_mbps"]) for row in rows):.3f}',
+            'min_mbps_min': f'{min(float(row["min_mbps"]) for row in rows):.3f}',
+            'max_mbps_max': f'{max(float(row["max_mbps"]) for row in rows):.3f}',
+            'pit_count_sum': str(sum(int(row['pit_count']) for row in rows)),
+            'deepest_drop_pct_max': f'{max(float(row["deepest_drop_pct"]) for row in rows):.2f}',
+            'longest_recovery_sec_max': f'{max(float(row["longest_recovery_sec"]) for row in rows):.3f}',
+        })
+
+    grouped_rows.sort(
+        key=lambda row: (
+            row['display_name'],
+            row['stage_name'],
+            row['direction'],
+        )
+    )
+    return grouped_rows
+
+
+def _build_group_label(row):
+    display_name = row.get('display_name') or '未命名点位'
+    stage_name = row.get('stage_name') or '未标记阶段'
+    direction = row.get('direction') or '未知方向'
+    return f'{display_name}\n{stage_name}\n{direction}'
+
+
+def plot_batch_overview_avg(output_path, grouped_rows, title='iperf批量速率总览'):
+    if plt is None or not grouped_rows:
+        return False
+
+    labels = [_build_group_label(row) for row in grouped_rows]
+    avg_values = [float(row['avg_mbps_mean']) for row in grouped_rows]
+    min_values = [float(row['min_mbps_min']) for row in grouped_rows]
+    x_positions = list(range(len(grouped_rows)))
+    bar_colors = []
+    for row in grouped_rows:
+        direction = row.get('direction', '')
+        if direction == 'tx':
+            bar_colors.append('#2B6CB0')
+        elif direction == 'rx':
+            bar_colors.append('#D94841')
+        else:
+            bar_colors.append('#2F855A')
+
+    fig_width = max(12, len(grouped_rows) * 0.9)
+    fig, axis = plt.subplots(figsize=(fig_width, 7))
+    axis.bar(x_positions, avg_values, color=bar_colors, alpha=0.88, label='平均速率')
+    axis.plot(x_positions, min_values, color='#F6AD55', marker='o', linewidth=2, label='最低速率')
+
+    for index, value in enumerate(avg_values):
+        axis.text(index, value, f'{value:.1f}', ha='center', va='bottom', fontsize=8)
+
+    axis.set_title(title)
+    axis.set_ylabel('Mbps')
+    axis.set_xticks(x_positions)
+    axis.set_xticklabels(labels, rotation=25, ha='right')
+    axis.grid(True, axis='y', linestyle='--', alpha=0.3)
+    axis.legend(loc='upper right')
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=220, bbox_inches='tight', facecolor='white')
+    plt.close(fig)
+    return True
+
+
+def plot_batch_overview_abnormal(output_path, grouped_rows, title='iperf异常掉坑总览'):
+    if plt is None or not grouped_rows:
+        return False
+
+    labels = [_build_group_label(row) for row in grouped_rows]
+    drop_values = [float(row['deepest_drop_pct_max']) for row in grouped_rows]
+    x_positions = list(range(len(grouped_rows)))
+    bar_colors = ['#C53030' if value > 0 else '#A0AEC0' for value in drop_values]
+
+    fig_width = max(12, len(grouped_rows) * 0.9)
+    fig, axis = plt.subplots(figsize=(fig_width, 7))
+    axis.bar(x_positions, drop_values, color=bar_colors, alpha=0.9)
+
+    for index, value in enumerate(drop_values):
+        axis.text(index, value, f'{value:.1f}', ha='center', va='bottom', fontsize=8)
+
+    axis.set_title(title)
+    axis.set_ylabel('最深掉坑 (%)')
+    axis.set_xticks(x_positions)
+    axis.set_xticklabels(labels, rotation=25, ha='right')
+    axis.grid(True, axis='y', linestyle='--', alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=220, bbox_inches='tight', facecolor='white')
+    plt.close(fig)
+    return True
+
+
 def batch_analyze_directory(input_dir, output_dir=None, recursive=False, prefix='batch',
                             pit_threshold_ratio=0.7, recovery_threshold_ratio=0.9,
                             min_pit_points=2, stable_window=3, stable_tolerance_ratio=0.08):
@@ -523,17 +644,38 @@ def batch_analyze_directory(input_dir, output_dir=None, recursive=False, prefix=
     summary_csv = os.path.join(output_dir, f'{prefix}_summary.csv')
     abnormal_csv = os.path.join(output_dir, f'{prefix}_abnormal.csv')
     summary_txt = os.path.join(output_dir, f'{prefix}_summary.txt')
+    overview_grouped_csv = os.path.join(output_dir, f'{prefix}_overview_grouped.csv')
+    overview_avg_png = os.path.join(output_dir, f'{prefix}_overview_avg.png')
+    overview_abnormal_png = os.path.join(output_dir, f'{prefix}_overview_abnormal.png')
     write_batch_csv(summary_csv, summary_rows)
     write_batch_csv(abnormal_csv, abnormal_rows)
     with open(summary_txt, 'w', encoding='utf-8') as f:
         f.write('\n'.join(summary_lines) + ('\n' if summary_lines else ''))
+    grouped_rows = build_grouped_batch_rows(summary_rows)
+    write_grouped_batch_csv(overview_grouped_csv, grouped_rows)
+    avg_plot_created = plot_batch_overview_avg(
+        overview_avg_png,
+        grouped_rows,
+        title='iperf批量速率总览',
+    )
+    abnormal_plot_created = plot_batch_overview_abnormal(
+        overview_abnormal_png,
+        grouped_rows,
+        title='iperf异常掉坑总览',
+    )
 
-    return {
+    result = {
         'json_count': len(json_files),
         'summary_csv': os.path.abspath(summary_csv),
         'abnormal_csv': os.path.abspath(abnormal_csv),
         'summary_txt': os.path.abspath(summary_txt),
+        'overview_grouped_csv': os.path.abspath(overview_grouped_csv),
     }
+    if avg_plot_created:
+        result['overview_avg_png'] = os.path.abspath(overview_avg_png)
+    if abnormal_plot_created:
+        result['overview_abnormal_png'] = os.path.abspath(overview_abnormal_png)
+    return result
 
 
 def main():
@@ -558,6 +700,15 @@ def main():
         print(f'BATCH_SUMMARY_CSV: {batch_result["summary_csv"]}')
         print(f'BATCH_ABNORMAL_CSV: {batch_result["abnormal_csv"]}')
         print(f'BATCH_SUMMARY_TXT: {batch_result["summary_txt"]}')
+        print(f'BATCH_OVERVIEW_GROUPED_CSV: {batch_result["overview_grouped_csv"]}')
+        if batch_result.get('overview_avg_png'):
+            print(f'BATCH_OVERVIEW_AVG_PNG: {batch_result["overview_avg_png"]}')
+        elif plt is None:
+            print('BATCH_OVERVIEW_AVG_PNG: skipped, matplotlib is not installed')
+        if batch_result.get('overview_abnormal_png'):
+            print(f'BATCH_OVERVIEW_ABNORMAL_PNG: {batch_result["overview_abnormal_png"]}')
+        elif plt is None:
+            print('BATCH_OVERVIEW_ABNORMAL_PNG: skipped, matplotlib is not installed')
         return
 
     if not args.input:

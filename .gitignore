@@ -3,3 +3,4 @@ Tools/
 *.zip
 .idea/
 mylib/report/log/*.txt
+iperf_json/

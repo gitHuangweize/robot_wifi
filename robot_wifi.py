@@ -1102,6 +1102,12 @@ class robot_wifi(MyFrame):
                 t += f"\niperf JSON汇总：{batch_result['summary_csv']}"
             if batch_result.get('abnormal_csv'):
                 t += f"\n异常样本汇总：{batch_result['abnormal_csv']}"
+            if batch_result.get('overview_grouped_csv'):
+                t += f"\niperf JSON分组汇总：{batch_result['overview_grouped_csv']}"
+            if batch_result.get('overview_avg_png'):
+                t += f"\niperf 总览图：{batch_result['overview_avg_png']}"
+            if batch_result.get('overview_abnormal_png'):
+                t += f"\niperf 异常图：{batch_result['overview_abnormal_png']}"
             print2(t)
             print2(t)
         if self.is_ping:
@@ -1392,6 +1398,12 @@ class robot_wifi(MyFrame):
             t += f"\niperf JSON汇总：{batch_result['summary_csv']}"
         if batch_result.get('abnormal_csv'):
             t += f"\n异常样本汇总：{batch_result['abnormal_csv']}"
+        if batch_result.get('overview_grouped_csv'):
+            t += f"\niperf JSON分组汇总：{batch_result['overview_grouped_csv']}"
+        if batch_result.get('overview_avg_png'):
+            t += f"\niperf 总览图：{batch_result['overview_avg_png']}"
+        if batch_result.get('overview_abnormal_png'):
+            t += f"\niperf 异常图：{batch_result['overview_abnormal_png']}"
         print2(t)
         if not self.stop_tag:
             if self.checkBox_gohome.IsChecked():
