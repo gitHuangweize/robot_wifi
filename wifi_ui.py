@@ -40,7 +40,7 @@ for _key, _value in _init_defaults.items():
 class MyFrame(wx.Frame):
 
     def __init__(self, parent):
-        wx.Frame.__init__(self, parent, id=wx.ID_ANY, title=u"robot wifi 260520 hhh", pos=wx.DefaultPosition,
+        wx.Frame.__init__(self, parent, id=wx.ID_ANY, title=u"robot wifi 260522 hhh", pos=wx.DefaultPosition,
                           size=wx.Size(1000, 750), style=wx.DEFAULT_FRAME_STYLE | wx.TAB_TRAVERSAL)
 
         self.SetSizeHints(wx.DefaultSize, wx.DefaultSize)
@@ -534,545 +534,215 @@ class MyFrame(wx.Frame):
         bSizer44 = wx.BoxSizer(wx.VERTICAL)
 
         bSizer455 = wx.BoxSizer(wx.VERTICAL)
+        bSizer455.SetMinSize(wx.Size(700, -1))
 
-        bSizer455.SetMinSize(wx.Size(250, -1))
-        self.staticText_psw2412 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"---客户端参数---", wx.DefaultPosition,
-                                                wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.staticText_psw2412.Wrap(-1)
+        section_title_font = wx.Font(10, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD)
+        note_font = wx.Font(9, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL)
 
-        bSizer455.Add(self.staticText_psw2412, 0, wx.ALL | 0, 5)
+        def create_section(title, note=''):
+            box = wx.StaticBox(self.m_panel4, wx.ID_ANY, title)
+            box.SetFont(section_title_font)
+            sizer = wx.StaticBoxSizer(box, wx.VERTICAL)
+            if note:
+                note_text = wx.StaticText(self.m_panel4, wx.ID_ANY, note, wx.DefaultPosition, wx.DefaultSize, 0)
+                note_text.Wrap(-1)
+                note_text.SetFont(note_font)
+                note_text.SetForegroundColour(wx.Colour(110, 110, 110))
+                sizer.Add(note_text, 0, wx.LEFT | wx.RIGHT | wx.TOP, 10)
+            return sizer
 
-        bSizer45216 = wx.BoxSizer(wx.HORIZONTAL)
+        def create_form_grid(cols):
+            grid = wx.FlexGridSizer(0, cols, 8, 10)
+            for col in range(1, cols, 2):
+                grid.AddGrowableCol(col, 1)
+            return grid
 
-        self.m_staticText15217 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"onu ip", wx.DefaultPosition, wx.Size(99, -1),
-                                               wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText15217.Wrap(-1)
+        def add_field(grid, label_text, ctrl, label_width=110):
+            label = wx.StaticText(self.m_panel4, wx.ID_ANY, label_text, wx.DefaultPosition, wx.Size(label_width, -1), 0)
+            label.Wrap(-1)
+            grid.Add(label, 0, wx.ALIGN_CENTER_VERTICAL, 0)
+            grid.Add(ctrl, 1, wx.EXPAND, 0)
 
-        bSizer45216.Add(self.m_staticText15217, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_onu_ip = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % onu_ip, wx.DefaultPosition, wx.Size(-1, -1), 0)
-        bSizer45216.Add(self.text_onu_ip, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer45216, 0, 0, 5)
-
-        # bSizer45288 = wx.BoxSizer( wx.HORIZONTAL )
-
-        # self.m_staticText15288 = wx.StaticText( self.m_panel4, wx.ID_ANY, u"iperf s ip", wx.DefaultPosition, wx.Size( 80,-1 ), wx.ALIGN_CENTER_HORIZONTAL )
-        # self.m_staticText15288.Wrap( -1 )
-        #
-        # bSizer45288.Add( self.m_staticText15288, 0, wx.ALIGN_CENTER_VERTICAL|wx.ALL, 5 )
-        #
-        # self.text_iperf_s_ip0 = wx.TextCtrl( self.m_panel4, wx.ID_ANY, u"%s"%iperf_s_ip, wx.DefaultPosition, wx.Size( -1,-1 ), 0 )
-        # bSizer45288.Add( self.text_iperf_s_ip0, 0, wx.ALIGN_CENTER_VERTICAL|wx.ALL, 5 )
-        #
-        #
-        # bSizer455.Add( bSizer45288, 0, wx.ALIGN_CENTER_HORIZONTAL|wx.ALIGN_CENTER_VERTICAL, 5 )
-
-        # bSizer452122 = wx.BoxSizer( wx.HORIZONTAL )
-        #
-        # self.staticText_psw241 = wx.StaticText( self.m_panel4, wx.ID_ANY, u"onu账号", wx.DefaultPosition, wx.Size( 80,-1 ), wx.ALIGN_CENTER_HORIZONTAL )
-        # self.staticText_psw241.Wrap( -1 )
-        #
-        # bSizer452122.Add( self.staticText_psw241, 0, wx.ALIGN_CENTER_VERTICAL|wx.ALL, 5 )
-
-        # self.text_onu_user = wx.TextCtrl( self.m_panel4, wx.ID_ANY, u"%s"%onu_user, wx.DefaultPosition, wx.Size( -1,-1 ), 0 )
-        # bSizer452122.Add( self.text_onu_user, 0, wx.ALIGN_CENTER_VERTICAL|wx.ALL, 5 )
-        #
-        #
-        # bSizer455.Add( bSizer452122, 0, wx.ALIGN_CENTER_HORIZONTAL, 5 )
-        #
-        # bSizer4521221 = wx.BoxSizer( wx.HORIZONTAL )
-        #
-        # self.staticText_psw2411 = wx.StaticText( self.m_panel4, wx.ID_ANY, u"onu密码", wx.DefaultPosition, wx.Size( 80,-1 ), wx.ALIGN_CENTER_HORIZONTAL )
-        # self.staticText_psw2411.Wrap( -1 )
-        #
-        # bSizer4521221.Add( self.staticText_psw2411, 0, wx.ALIGN_CENTER_VERTICAL|wx.ALL, 5 )
-        #
-        # self.text_onu_psw = wx.TextCtrl( self.m_panel4, wx.ID_ANY, u"%s"%onu_psw, wx.DefaultPosition, wx.Size( -1,-1 ), 0 )
-        # bSizer4521221.Add( self.text_onu_psw, 0, wx.ALIGN_CENTER_VERTICAL|wx.ALL, 5 )
-        #
-        #
-        # bSizer455.Add( bSizer4521221, 0, wx.ALIGN_CENTER_HORIZONTAL, 5 )
-
-        bSizer4521611 = wx.BoxSizer(wx.HORIZONTAL)
-
-        bSizer4521611.SetMinSize(wx.Size(200, -1))
-        self.m_staticText1521711 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"打流时间(s)", wx.DefaultPosition,
-                                                 wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521711.Wrap(-1)
-
-        bSizer4521611.Add(self.m_staticText1521711, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
+        self.text_onu_ip = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % onu_ip, wx.DefaultPosition, wx.Size(160, -1), 0)
         self.text_stream_time = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % stream_time, wx.DefaultPosition,
-                                            wx.Size(-1, -1), 0)
-        bSizer4521611.Add(self.text_stream_time, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer4521611, 0, 0, 5)
-
-        bSizer452142 = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText152152 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"iperf 端口", wx.DefaultPosition,
-                                                wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText152152.Wrap(-1)
-
-        bSizer452142.Add(self.m_staticText152152, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
+                                            wx.Size(90, -1), 0)
         self.text_iperf_port = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % iperf_port, wx.DefaultPosition,
-                                           wx.Size(-1, -1), 0)
-        bSizer452142.Add(self.text_iperf_port, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+                                           wx.Size(90, -1), 0)
+        self.text_server_PC = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % server_pc, wx.DefaultPosition,
+                                          wx.Size(220, -1), 0)
+        self.text_remote_port = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % server_port, wx.DefaultPosition,
+                                            wx.Size(90, -1), 0)
 
-        bSizer455.Add(bSizer452142, 0, 0, 5)
+        connection_section = create_section(u"基础连接", u"服务端和客户端共用的连接参数集中放在这里。")
+        connection_grid = create_form_grid(6)
+        add_field(connection_grid, u"ONU IP", self.text_onu_ip)
+        add_field(connection_grid, u"server PC*", self.text_server_PC)
+        add_field(connection_grid, u"远程端口*", self.text_remote_port)
+        connection_section.Add(connection_grid, 0, wx.EXPAND | wx.ALL, 10)
+        bSizer455.Add(connection_section, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
 
-
-        #--------------
-        bSizer4521422 = wx.BoxSizer(wx.HORIZONTAL)
-
-        # 机器人回桩电量部分
-        self.m_staticText1521522 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"iperf 额外参数", wx.DefaultPosition,
-                                                 wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521522.Wrap(-1)
-
-        bSizer4521422.Add(self.m_staticText1521522, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_iperf_args = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % iperf_args,
-                                                        wx.DefaultPosition,
-                                                        wx.Size(-1, -1), 0)
-        bSizer4521422.Add(self.text_iperf_args, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.checkBox_save_iperf_json = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"保存iperf JSON", wx.DefaultPosition,
+        self.text_iperf_args = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % iperf_args, wx.DefaultPosition,
+                                           wx.Size(420, -1), 0)
+        self.text_roaming_speed = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % roaming_speed, wx.DefaultPosition,
+                                              wx.Size(120, -1), 0)
+        self.text_iperf_test_num = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % iperf_test_num, wx.DefaultPosition,
+                                               wx.Size(90, -1), 0)
+        self.checkBox_save_iperf_json = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"保存 iperf JSON", wx.DefaultPosition,
                                                     wx.DefaultSize, 0)
         tmp = [True if save_iperf_json == '1' else False]
         self.checkBox_save_iperf_json.SetValue(tmp[0])
-        bSizer4521422.Add(self.checkBox_save_iperf_json, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+        self.text_ping_time = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"30", wx.DefaultPosition, wx.Size(90, -1), 0)
+        self.text_ping_time.SetHint('仅单独 ping 时使用')
+        self.text_segment_ping_params = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % segment_ping_params,
+                                                    wx.DefaultPosition, wx.Size(320, -1), 0)
+        self.text_full_ping_params = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % full_ping_params, wx.DefaultPosition,
+                                                 wx.Size(320, -1), 0)
 
-        # 添加一些间距
-        bSizer4521422.Add((20, 0), 0, wx.EXPAND, 5)  # 添加20像素的水平间距
+        strategy_section = create_section(u"打流策略")
+        strategy_grid = create_form_grid(4)
+        add_field(strategy_grid, u"打流时间(s)", self.text_stream_time)
+        add_field(strategy_grid, u"iperf 端口", self.text_iperf_port)
+        add_field(strategy_grid, u"iperf 额外参数", self.text_iperf_args)
+        add_field(strategy_grid, u"漫游打流速率", self.text_roaming_speed)
+        add_field(strategy_grid, u"测试点打流次数", self.text_iperf_test_num)
+        strategy_section.Add(strategy_grid, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
+        strategy_section.Add(self.checkBox_save_iperf_json, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
 
-        # 机器人离桩电量部分
-        self.m_staticText1521523 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"漫游打流速率", wx.DefaultPosition,
-                                                 wx.Size(130, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521523.Wrap(-1)
+        self.m_staticText_ping_time = wx.StaticText(self.m_panel4, wx.ID_ANY, u"单独 ping 时间(s)",
+                                                    wx.DefaultPosition, wx.Size(110, -1), 0)
+        self.m_staticText_ping_time.Wrap(-1)
+        self.m_staticText_ping_note = wx.StaticText(self.m_panel4, wx.ID_ANY,
+                                                    u"与 iperf 同时测试时，ping 时间跟随 iperf。",
+                                                    wx.DefaultPosition, wx.DefaultSize, 0)
+        self.m_staticText_ping_note.Wrap(-1)
+        self.m_staticText_ping_note.SetFont(note_font)
+        self.m_staticText_ping_note.SetForegroundColour(wx.Colour(110, 110, 110))
+        ping_time_row = wx.BoxSizer(wx.HORIZONTAL)
+        ping_time_row.Add(self.m_staticText_ping_time, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
+        ping_time_row.Add(self.text_ping_time, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
+        ping_time_row.Add(self.m_staticText_ping_note, 0, wx.ALIGN_CENTER_VERTICAL, 0)
+        strategy_section.Add(ping_time_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
 
-        bSizer4521422.Add(self.m_staticText1521523, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+        ping_param_grid = create_form_grid(4)
+        add_field(ping_param_grid, u"分段 ping 参数", self.text_segment_ping_params)
+        add_field(ping_param_grid, u"全程 ping 参数", self.text_full_ping_params)
+        strategy_section.Add(ping_param_grid, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        bSizer455.Add(strategy_section, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
 
-        # 这里假设你有一个变量叫做 leaveBatteryPercentage，如果没有请定义或使用默认值
-        self.text_roaming_speed = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % roaming_speed,
-                                                       wx.DefaultPosition,
-                                                       wx.Size(-1, -1), 0)
-        bSizer4521422.Add(self.text_roaming_speed, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer4521422, 0, 0, 5)
-
-        bSizer_telnet_enable = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.checkBox_telnet_enable = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"启用Telnet二阶段测试", wx.DefaultPosition,
+        self.checkBox_telnet_enable = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"启用 Telnet 二阶段测试", wx.DefaultPosition,
                                                   wx.DefaultSize, 0)
         tmp = [True if telnet_enable == '1' else False]
         self.checkBox_telnet_enable.SetValue(tmp[0])
-        bSizer_telnet_enable.Add(self.checkBox_telnet_enable, 0, wx.ALL, 5)
-
-        self.button_test_telnet = wx.Button(self.m_panel4, wx.ID_ANY, u"测试Telnet", wx.DefaultPosition,
+        self.button_test_telnet = wx.Button(self.m_panel4, wx.ID_ANY, u"测试 Telnet", wx.DefaultPosition,
                                             wx.DefaultSize, 0)
-        bSizer_telnet_enable.Add(self.button_test_telnet, 0, wx.ALL, 5)
-
-        bSizer455.Add(bSizer_telnet_enable, 0, 0, 5)
-
-        bSizer_telnet_conn = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText_telnet_host = wx.StaticText(self.m_panel4, wx.ID_ANY, u"Telnet IP", wx.DefaultPosition,
-                                                      wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_telnet_host.Wrap(-1)
-        bSizer_telnet_conn.Add(self.m_staticText_telnet_host, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
         self.text_telnet_host = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_host, wx.DefaultPosition,
-                                            wx.Size(120, -1), 0)
-        bSizer_telnet_conn.Add(self.text_telnet_host, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.m_staticText_telnet_port = wx.StaticText(self.m_panel4, wx.ID_ANY, u"Port", wx.DefaultPosition,
-                                                      wx.Size(50, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_telnet_port.Wrap(-1)
-        bSizer_telnet_conn.Add(self.m_staticText_telnet_port, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
+                                            wx.Size(180, -1), 0)
         self.text_telnet_port = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_port, wx.DefaultPosition,
-                                            wx.Size(70, -1), 0)
-        bSizer_telnet_conn.Add(self.text_telnet_port, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.m_staticText_telnet_prompt = wx.StaticText(self.m_panel4, wx.ID_ANY, u"提示符", wx.DefaultPosition,
-                                                        wx.Size(60, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_telnet_prompt.Wrap(-1)
-        bSizer_telnet_conn.Add(self.m_staticText_telnet_prompt, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
+                                            wx.Size(90, -1), 0)
         self.text_telnet_prompt = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_prompt, wx.DefaultPosition,
-                                              wx.Size(60, -1), 0)
-        bSizer_telnet_conn.Add(self.text_telnet_prompt, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer_telnet_conn, 0, 0, 5)
-
-        bSizer_telnet_auth = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText_telnet_username = wx.StaticText(self.m_panel4, wx.ID_ANY, u"用户名", wx.DefaultPosition,
-                                                          wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_telnet_username.Wrap(-1)
-        bSizer_telnet_auth.Add(self.m_staticText_telnet_username, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
+                                              wx.Size(120, -1), 0)
         self.text_telnet_username = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_username, wx.DefaultPosition,
-                                                wx.Size(120, -1), 0)
-        bSizer_telnet_auth.Add(self.text_telnet_username, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.m_staticText_telnet_password = wx.StaticText(self.m_panel4, wx.ID_ANY, u"密码", wx.DefaultPosition,
-                                                          wx.Size(60, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_telnet_password.Wrap(-1)
-        bSizer_telnet_auth.Add(self.m_staticText_telnet_password, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
+                                                wx.Size(180, -1), 0)
         self.text_telnet_password = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_password, wx.DefaultPosition,
                                                 wx.Size(180, -1), wx.TE_PASSWORD)
-        bSizer_telnet_auth.Add(self.text_telnet_password, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+        self.text_telnet_apply_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_apply_cmds,
+                                                  wx.DefaultPosition, wx.Size(520, 72), wx.TE_MULTILINE)
+        self.text_telnet_apply_cmds.SetHint('一行一条命令')
+        self.text_telnet_restore_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_restore_cmds,
+                                                    wx.DefaultPosition, wx.Size(520, 72), wx.TE_MULTILINE)
+        self.text_telnet_restore_cmds.SetHint('一行一条命令')
 
-        bSizer455.Add(bSizer_telnet_auth, 0, 0, 5)
+        telnet_section = create_section(u"Telnet 二阶段", u"连接信息、测试入口和配置命令集中管理。")
+        telnet_toolbar = wx.BoxSizer(wx.HORIZONTAL)
+        telnet_toolbar.Add(self.checkBox_telnet_enable, 0, wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, 12)
+        telnet_toolbar.Add(self.button_test_telnet, 0, wx.ALIGN_CENTER_VERTICAL, 0)
+        telnet_section.Add(telnet_toolbar, 0, wx.ALL, 10)
 
-        bSizer_telnet_apply = wx.BoxSizer(wx.HORIZONTAL)
+        telnet_conn_grid = create_form_grid(6)
+        add_field(telnet_conn_grid, u"Telnet IP", self.text_telnet_host)
+        add_field(telnet_conn_grid, u"端口", self.text_telnet_port)
+        add_field(telnet_conn_grid, u"提示符", self.text_telnet_prompt)
+        telnet_section.Add(telnet_conn_grid, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 10)
+
+        telnet_auth_grid = create_form_grid(4)
+        add_field(telnet_auth_grid, u"用户名", self.text_telnet_username)
+        add_field(telnet_auth_grid, u"密码", self.text_telnet_password)
+        telnet_section.Add(telnet_auth_grid, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
 
         self.m_staticText_telnet_apply = wx.StaticText(self.m_panel4, wx.ID_ANY, u"配置命令", wx.DefaultPosition,
-                                                       wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
+                                                       wx.Size(110, -1), 0)
         self.m_staticText_telnet_apply.Wrap(-1)
-        bSizer_telnet_apply.Add(self.m_staticText_telnet_apply, 0, wx.ALIGN_TOP | wx.ALL, 5)
-
-        self.text_telnet_apply_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_apply_cmds,
-                                                  wx.DefaultPosition, wx.Size(420, 70), wx.TE_MULTILINE)
-        self.text_telnet_apply_cmds.SetHint('一行一条命令')
-        bSizer_telnet_apply.Add(self.text_telnet_apply_cmds, 0, wx.ALL, 5)
-
-        bSizer455.Add(bSizer_telnet_apply, 0, 0, 5)
-
-        bSizer_telnet_restore = wx.BoxSizer(wx.HORIZONTAL)
+        telnet_apply_row = wx.BoxSizer(wx.HORIZONTAL)
+        telnet_apply_row.Add(self.m_staticText_telnet_apply, 0, wx.TOP | wx.RIGHT, 4)
+        telnet_apply_row.Add(self.text_telnet_apply_cmds, 1, wx.EXPAND, 0)
+        telnet_section.Add(telnet_apply_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
 
         self.m_staticText_telnet_restore = wx.StaticText(self.m_panel4, wx.ID_ANY, u"还原命令", wx.DefaultPosition,
-                                                         wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
+                                                         wx.Size(110, -1), 0)
         self.m_staticText_telnet_restore.Wrap(-1)
-        bSizer_telnet_restore.Add(self.m_staticText_telnet_restore, 0, wx.ALIGN_TOP | wx.ALL, 5)
-
-        self.text_telnet_restore_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_restore_cmds,
-                                                    wx.DefaultPosition, wx.Size(420, 70), wx.TE_MULTILINE)
-        self.text_telnet_restore_cmds.SetHint('一行一条命令')
-        bSizer_telnet_restore.Add(self.text_telnet_restore_cmds, 0, wx.ALL, 5)
-
-        bSizer455.Add(bSizer_telnet_restore, 0, 0, 5)
-
-
-        # bSizer45214221 = wx.BoxSizer(wx.HORIZONTAL)
-        #
-        # self.m_staticText15215221 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"iperf 额外参数", wx.DefaultPosition,
-        #                                           wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        # self.m_staticText15215221.Wrap(-1)
-        #
-        # bSizer45214221.Add(self.m_staticText15215221, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-        #
-        # self.text_iperf_args = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % iperf_args, wx.DefaultPosition,
-        #                                    wx.Size(-1, -1), 0)
-        # bSizer45214221.Add(self.text_iperf_args, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-        #
-        # bSizer455.Add(bSizer45214221, 0, 0, 5)
-
-        # ============== 修改：机器人回桩电量 & 机器人离桩电量水平排列 ==============
-        bSizer4521422 = wx.BoxSizer(wx.HORIZONTAL)
-
-        # 机器人回桩电量部分
-        self.m_staticText1521522 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"机器人回桩电量", wx.DefaultPosition,
-                                                 wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521522.Wrap(-1)
-
-        bSizer4521422.Add(self.m_staticText1521522, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_returnBatteryPercentage = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % returnBatteryPercentage,
-                                                        wx.DefaultPosition,
-                                                        wx.Size(-1, -1), 0)
-        bSizer4521422.Add(self.text_returnBatteryPercentage, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        # 添加一些间距
-        bSizer4521422.Add((20, 0), 0, wx.EXPAND, 5)  # 添加20像素的水平间距
-
-        # 机器人离桩电量部分
-        self.m_staticText1521523 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"机器人离桩电量", wx.DefaultPosition,
-                                                 wx.Size(130, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521523.Wrap(-1)
-
-        bSizer4521422.Add(self.m_staticText1521523, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        # 这里假设你有一个变量叫做 leaveBatteryPercentage，如果没有请定义或使用默认值
-        self.text_leaveBatteryPercentage = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % leaveBatteryPercentage,
-                                                       wx.DefaultPosition,
-                                                       wx.Size(-1, -1), 0)
-        bSizer4521422.Add(self.text_leaveBatteryPercentage, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer4521422, 0, 0, 5)
-        # ================================================
-
-        bSizer4521422 = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText1521522 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"测试点打流次数", wx.DefaultPosition,
-                                                 wx.Size(99, -1),
-                                                 wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521522.Wrap(-1)
-
-        bSizer4521422.Add(self.m_staticText1521522, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_iperf_test_num = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % iperf_test_num, wx.DefaultPosition,
-                                               wx.Size(-1, -1), 0)
-        bSizer4521422.Add(self.text_iperf_test_num, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer4521422, 0, 0, 5)
-        # ============== 修改：ping测试时间参数（仅单独ping测试时使用） ==============
-        bSizer_ping_time = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText_ping_time = wx.StaticText(self.m_panel4, wx.ID_ANY, u"单独ping测试时间(s)",
-                                                    wx.DefaultPosition,
-                                                    wx.Size(120, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_ping_time.Wrap(-1)
-
-        bSizer_ping_time.Add(self.m_staticText_ping_time, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        # 添加提示文本说明
-        self.text_ping_time = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"30", wx.DefaultPosition,
-                                          wx.Size(60, -1), 0)
-        self.text_ping_time.SetHint('仅单独ping时使用')
-        bSizer_ping_time.Add(self.text_ping_time, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        # 添加说明文本
-        self.m_staticText_ping_note = wx.StaticText(self.m_panel4, wx.ID_ANY,
-                                                    u"（与iperf同时测试时，ping时间跟随iperf）",
-                                                    wx.DefaultPosition, wx.Size(200, -1))
-        self.m_staticText_ping_note.Wrap(-1)
-        self.m_staticText_ping_note.SetFont(
-            wx.Font(9, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_ITALIC, wx.FONTWEIGHT_NORMAL))
-        bSizer_ping_time.Add(self.m_staticText_ping_note, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer_ping_time, 0, 0, 5)
-        # ============== 新增：分段ping参数 & 全程ping参数水平排列 ==============
-        bSizer_ping_params = wx.BoxSizer(wx.HORIZONTAL)
-
-        # # 分段ping参数部分
-        # self.m_staticText_seg_ping = wx.StaticText(self.m_panel4, wx.ID_ANY, u"只测ping时间", wx.DefaultPosition,
-        #                                            wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        # self.m_staticText_seg_ping.Wrap(-1)
-        #
-        # bSizer_ping_params.Add(self.m_staticText_seg_ping, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-        #
-        # # 这里假设你有一个变量叫做 segment_ping_params，如果没有请定义或使用默认值
-        # # 例如：segment_ping_params = "默认值"
-        # self.text_segment_ping_time = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % segment_ping_time,
-        #                                             wx.DefaultPosition,
-        #                                             wx.Size(-1, -1), 0)
-        # bSizer_ping_params.Add(self.text_segment_ping_time, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-        #
-        # # 添加一些间距
-        # bSizer_ping_params.Add((20, 0), 0, wx.EXPAND, 5)  # 添加20像素的水平间距
-
-        # 分段ping参数部分
-        self.m_staticText_seg_ping = wx.StaticText(self.m_panel4, wx.ID_ANY, u"分段ping参数", wx.DefaultPosition,
-                                                   wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_seg_ping.Wrap(-1)
-
-        bSizer_ping_params.Add(self.m_staticText_seg_ping, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        # 这里假设你有一个变量叫做 segment_ping_params，如果没有请定义或使用默认值
-        # 例如：segment_ping_params = "默认值"
-        self.text_segment_ping_params = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % segment_ping_params,
-                                                    wx.DefaultPosition,
-                                                    wx.Size(-1, -1), 0)
-        bSizer_ping_params.Add(self.text_segment_ping_params, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        # 添加一些间距
-        bSizer_ping_params.Add((20, 0), 0, wx.EXPAND, 5)  # 添加20像素的水平间距
-
-        # 全程ping参数部分
-        self.m_staticText_full_ping = wx.StaticText(self.m_panel4, wx.ID_ANY, u"全程ping参数", wx.DefaultPosition,
-                                                    wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_full_ping.Wrap(-1)
-
-        bSizer_ping_params.Add(self.m_staticText_full_ping, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        # 这里假设你有一个变量叫做 full_ping_params，如果没有请定义或使用默认值
-        # 例如：full_ping_params = "默认值"
-        self.text_full_ping_params = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % full_ping_params, wx.DefaultPosition,
-                                                 wx.Size(-1, -1), 0)
-        bSizer_ping_params.Add(self.text_full_ping_params, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer_ping_params, 0, 0, 5)
-        # ================================================
-
-        bSizer4521422 = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText1521522 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"穿墙测试点", wx.DefaultPosition,
-                                                 wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521522.Wrap(-1)
-
-        bSizer4521422.Add(self.m_staticText1521522, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_room_test_pois = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % room_test_pois, wx.DefaultPosition,
-                                               wx.Size(600, -1), 0)
-        bSizer4521422.Add(self.text_room_test_pois, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer4521422, 0, 0, 5)
-
-        bSizer4521422 = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText1521522 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"长距离测试点", wx.DefaultPosition,
-                                                 wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521522.Wrap(-1)
-
-        bSizer4521422.Add(self.m_staticText1521522, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_distance_test_pois = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % distance_test_pois,
-                                                   wx.DefaultPosition, wx.Size(600, -1), 0)
-        bSizer4521422.Add(self.text_distance_test_pois, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer4521422, 0, 0, 5)
-
-        bSizer4521422 = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText1521522 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"拐角测试点", wx.DefaultPosition,
-                                                 wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521522.Wrap(-1)
-
-        bSizer4521422.Add(self.m_staticText1521522, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_circle_test_pois = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % circle_test_pois, wx.DefaultPosition,
-                                                 wx.Size(600, -1), 0)
-        bSizer4521422.Add(self.text_circle_test_pois, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer4521422, 0, 0, 5)
-
-        # ... 在现有代码后面添加漫游测试点输入框
-        bSizer_roaming = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText_roaming = wx.StaticText(self.m_panel4, wx.ID_ANY, u"漫游测试点", wx.DefaultPosition,
-                                                  wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_roaming.Wrap(-1)
-
-        bSizer_roaming.Add(self.m_staticText_roaming, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_roaming_test_pois = wx.TextCtrl(self.m_panel4, wx.ID_ANY, f'{roaming_test_pois}', wx.DefaultPosition,
-                                                  wx.Size(600, -1), 0)
-        self.text_roaming_test_pois.SetHint('例如：["起点","点1","点2","点3","终点"]')
-        bSizer_roaming.Add(self.text_roaming_test_pois, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer_roaming, 0, 0, 5)
-
-        # 添加报告子目录输入框
-        bSizer_report_subdir = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText_report_subdir = wx.StaticText(self.m_panel4, wx.ID_ANY, u"报告子目录", wx.DefaultPosition,
-                                                        wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText_report_subdir.Wrap(-1)
-
-        bSizer_report_subdir.Add(self.m_staticText_report_subdir, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_report_subdir = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % report_subdir, wx.DefaultPosition,
-                                               wx.Size(200, -1), 0)
-        bSizer_report_subdir.Add(self.text_report_subdir, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer_report_subdir, 0, 0, 5)
-
-        # 添加漫游打流次数设置
-        # bSizer_roaming_num = wx.BoxSizer(wx.HORIZONTAL)
-        #
-        # self.m_staticText_roaming_num = wx.StaticText(self.m_panel4, wx.ID_ANY, u"漫游打流次数", wx.DefaultPosition,
-        #                                               wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        # self.m_staticText_roaming_num.Wrap(-1)
-        #
-        # bSizer_roaming_num.Add(self.m_staticText_roaming_num, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-        #
-        # self.text_roaming_test_num = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"3", wx.DefaultPosition,
-        #                                          wx.Size(60, -1), 0)
-        # bSizer_roaming_num.Add(self.text_roaming_test_num, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-        #
-        # bSizer455.Add(bSizer_roaming_num, 0, 0, 5)
-
-
-
-        bSizer522 = wx.BoxSizer(wx.VERTICAL)
+        telnet_restore_row = wx.BoxSizer(wx.HORIZONTAL)
+        telnet_restore_row.Add(self.m_staticText_telnet_restore, 0, wx.TOP | wx.RIGHT, 4)
+        telnet_restore_row.Add(self.text_telnet_restore_cmds, 1, wx.EXPAND, 0)
+        telnet_section.Add(telnet_restore_row, 0, wx.EXPAND | wx.ALL, 10)
 
         self.checkBox_gohome = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"测试结束后机器人回桩", wx.DefaultPosition,
                                            wx.DefaultSize, 0)
-        bSizer522.Add(self.checkBox_gohome, 0, wx.ALL | wx.ALIGN_RIGHT, 5)
         tmp = [True if end_gohome == '1' else False]
         self.checkBox_gohome.SetValue(tmp[0])
-
-        bSizer455.Add(bSizer522, 0, wx.ALIGN_RIGHT, 5)
-
-        bSizer5223 = wx.BoxSizer(wx.VERTICAL)
-
         self.checkBox_angle_fixed = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"机器人角度控制", wx.DefaultPosition,
                                                 wx.DefaultSize, 0)
-        bSizer5223.Add(self.checkBox_angle_fixed, 0, wx.ALL | wx.ALIGN_RIGHT, 5)
         tmp = [True if angle_fixed == '1' else False]
         self.checkBox_angle_fixed.SetValue(tmp[0])
-
-        bSizer455.Add(bSizer5223, 0, wx.ALIGN_RIGHT, 5)
-
-        bSizer5223 = wx.BoxSizer(wx.VERTICAL)
-
         self.checkBox_infinite_loop = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"测试点无限循环", wx.DefaultPosition,
                                                   wx.DefaultSize, 0)
-        bSizer5223.Add(self.checkBox_infinite_loop, 0, wx.ALL | wx.ALIGN_RIGHT, 5)
         tmp = [True if infinite_loop == '1' else False]
         self.checkBox_infinite_loop.SetValue(tmp[0])
+        self.text_returnBatteryPercentage = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % returnBatteryPercentage,
+                                                        wx.DefaultPosition, wx.Size(90, -1), 0)
+        self.text_leaveBatteryPercentage = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % leaveBatteryPercentage,
+                                                       wx.DefaultPosition, wx.Size(90, -1), 0)
 
-        bSizer455.Add(bSizer5223, 0, wx.ALIGN_RIGHT, 5)
+        robot_section = create_section(u"机器人与测试控制")
+        robot_switches = wx.BoxSizer(wx.HORIZONTAL)
+        robot_switches.Add(self.checkBox_gohome, 0, wx.RIGHT, 14)
+        robot_switches.Add(self.checkBox_angle_fixed, 0, wx.RIGHT, 14)
+        robot_switches.Add(self.checkBox_infinite_loop, 0, 0, 0)
+        robot_section.Add(robot_switches, 0, wx.ALL, 10)
 
-        # bSizer523 = wx.BoxSizer( wx.VERTICAL )
-        #
-        # self.checkBox_iperf_normal = wx.CheckBox( self.m_panel4, wx.ID_ANY, u"客户端作为iperf客户端", wx.DefaultPosition, wx.DefaultSize, 0 )
-        # bSizer523.Add( self.checkBox_iperf_normal, 0, wx.ALL|wx.ALIGN_RIGHT, 5 )
-        # tmp = [True if iperf_normal == '1' else False]
-        # self.checkBox_iperf_normal.SetValue(tmp[0])
+        battery_grid = create_form_grid(4)
+        add_field(battery_grid, u"回桩电量", self.text_returnBatteryPercentage)
+        add_field(battery_grid, u"离桩电量", self.text_leaveBatteryPercentage)
+        robot_section.Add(battery_grid, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        bSizer455.Add(robot_section, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
 
-        # bSizer455.Add( bSizer523, 0, wx.ALIGN_RIGHT, 5 )
+        self.text_room_test_pois = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % room_test_pois, wx.DefaultPosition,
+                                               wx.Size(620, -1), 0)
+        self.text_distance_test_pois = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % distance_test_pois,
+                                                   wx.DefaultPosition, wx.Size(620, -1), 0)
+        self.text_circle_test_pois = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % circle_test_pois, wx.DefaultPosition,
+                                                 wx.Size(620, -1), 0)
+        self.text_roaming_test_pois = wx.TextCtrl(self.m_panel4, wx.ID_ANY, f'{roaming_test_pois}', wx.DefaultPosition,
+                                                  wx.Size(620, -1), 0)
+        self.text_roaming_test_pois.SetHint('例如：["起点","点1","点2","点3","终点"]')
+        self.text_report_subdir = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % report_subdir, wx.DefaultPosition,
+                                              wx.Size(260, -1), 0)
 
-        # self.staticText_psw241212 = wx.StaticText( self.m_panel4, wx.ID_ANY, u"-----------------------------", wx.DefaultPosition, wx.Size( -1,-1 ), wx.ALIGN_CENTER_HORIZONTAL )
-        # self.staticText_psw241212.Wrap( -1 )
-        #
-        # bSizer455.Add( self.staticText_psw241212, 0, wx.ALL|0, 5 )
-
-        self.staticText_psw24121 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"---公共参数---", wx.DefaultPosition,
-                                                 wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.staticText_psw24121.Wrap(-1)
-
-        bSizer455.Add(self.staticText_psw24121, 0, 0 | wx.TOP | wx.RIGHT | wx.LEFT, 5)
-
-        self.staticText_psw241211 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"（服务端客户端需保持一致）",
-                                                  wx.DefaultPosition, wx.Size(-1, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.staticText_psw241211.Wrap(-1)
-
-        bSizer455.Add(self.staticText_psw241211, 0, 0 | wx.BOTTOM | wx.RIGHT | wx.LEFT, 5)
-
-        bSizer452161 = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText152171 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"server PC*", wx.DefaultPosition,
-                                                wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText152171.Wrap(-1)
-
-        bSizer452161.Add(self.m_staticText152171, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_server_PC = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % server_pc, wx.DefaultPosition,
-                                          wx.Size(-1, -1), 0)
-        bSizer452161.Add(self.text_server_PC, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer452161, 0, 0, 5)
-
-        bSizer4521421 = wx.BoxSizer(wx.HORIZONTAL)
-
-        self.m_staticText1521521 = wx.StaticText(self.m_panel4, wx.ID_ANY, u"远程端口*", wx.DefaultPosition,
-                                                 wx.Size(99, -1), wx.ALIGN_CENTER_HORIZONTAL)
-        self.m_staticText1521521.Wrap(-1)
-
-        bSizer4521421.Add(self.m_staticText1521521, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        self.text_remote_port = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % server_port, wx.DefaultPosition,
-                                            wx.Size(-1, -1), 0)
-        bSizer4521421.Add(self.text_remote_port, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-
-        bSizer455.Add(bSizer4521421, 0, 0, 5)
+        archive_section = create_section(u"测试点与归档", u"测试点列表建议按当前脚本要求的格式填写。")
+        for label_text, ctrl in [
+            (u"穿墙测试点", self.text_room_test_pois),
+            (u"长距离测试点", self.text_distance_test_pois),
+            (u"拐角测试点", self.text_circle_test_pois),
+            (u"漫游测试点", self.text_roaming_test_pois),
+            (u"报告子目录", self.text_report_subdir),
+        ]:
+            row = wx.BoxSizer(wx.HORIZONTAL)
+            label = wx.StaticText(self.m_panel4, wx.ID_ANY, label_text, wx.DefaultPosition, wx.Size(110, -1), 0)
+            label.Wrap(-1)
+            row.Add(label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
+            row.Add(ctrl, 1, wx.EXPAND, 0)
+            archive_section.Add(row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
+        bSizer455.Add(archive_section, 0, wx.EXPAND | wx.ALL, 10)
+        bSizer455.Add(telnet_section, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
 
 
 
