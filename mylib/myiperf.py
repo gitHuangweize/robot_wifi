@@ -1,4 +1,6 @@
-# import re
+import re
+import json
+import os
 import time
 
 from wifi_xml import *
@@ -84,6 +86,69 @@ class myiperf:
         with open(txt,'r') as f:
             rs = f.read()
         return rs
+
+    def _convert_rate_to_bps(self, value, unit):
+        unit = unit.upper()
+        if unit == 'G':
+            return value * 1000 * 1000 * 1000
+        if unit == 'M':
+            return value * 1000 * 1000
+        if unit == 'K':
+            return value * 1000
+        return value
+
+    def extract_interval_points(self, log_text, sym='SUM'):
+        pattern = re.compile(
+            r'\[(?P<tag>[^\]]+)\]\s+'
+            r'(?P<start>\d+(?:\.\d+)?)\s*-\s*(?P<end>\d+(?:\.\d+)?)\s+sec'
+            r'.*?(?P<rate>\d+(?:\.\d+)?)\s*(?P<unit>[GMK]?)bits/sec',
+            re.IGNORECASE,
+        )
+        points = []
+        sym_upper = sym.upper()
+        for line in log_text.splitlines():
+            if 'bits/sec' not in line:
+                continue
+            if 'receiver' in line.lower() or 'sender' in line.lower():
+                continue
+            match = pattern.search(line)
+            if not match:
+                continue
+            tag = match.group('tag').strip().upper()
+            if sym_upper == 'SUM':
+                if tag != 'SUM':
+                    continue
+            else:
+                if tag != sym_upper:
+                    continue
+
+            start_sec = float(match.group('start'))
+            end_sec = float(match.group('end'))
+            if end_sec <= start_sec:
+                continue
+            rate_value = float(match.group('rate'))
+            unit = match.group('unit') or ''
+            points.append({
+                'sum': {
+                    'start': start_sec,
+                    'end': end_sec,
+                    'bits_per_second': self._convert_rate_to_bps(rate_value, unit),
+                }
+            })
+        return points
+
+    def export_intervals_json(self, log_text, output_path, sym='SUM', metadata=None):
+        intervals = self.extract_interval_points(log_text, sym=sym)
+        if not intervals:
+            return False
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        payload = {
+            'metadata': metadata or {},
+            'intervals': intervals,
+        }
+        with open(output_path, 'w', encoding='utf-8') as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        return True
 
     def calculate_avg_bandwidth(self,log_text, sym='RX-C'):
         """

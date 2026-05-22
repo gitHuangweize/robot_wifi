@@ -76,6 +76,8 @@ class robot_wifi(MyFrame):
         self.args_old_label = self.button_conn_wifi.GetLabel()
         self.start_old_label = self.button_start_client.GetLabel()
         self.roaming_old_label = self.button_start_roaming.GetLabel()
+        self.save_iperf_json = False
+        self.iperf_json_dir = ''
         self.button_test_telnet.Bind(wx.EVT_BUTTON, self.test_telnet)
         self.checkBox_telnet_enable.Bind(wx.EVT_CHECKBOX, self.oncheckBoxTelnet)
         self._set_telnet_controls()
@@ -184,6 +186,123 @@ class robot_wifi(MyFrame):
         if len(text) <= max_len:
             return text
         return text[:max_len] + ' ...<truncated>'
+
+    def _sanitize_path_component(self, value):
+        value = str(value).strip()
+        value = re.sub(r'[\\/:*?"<>|]+', '_', value)
+        value = value.replace('->', '_to_').replace('→', '_to_')
+        value = re.sub(r'\s+', '_', value)
+        value = re.sub(r'_+', '_', value)
+        return value.strip('_') or 'unknown'
+
+    def _init_iperf_json_capture(self, report_path, xls_time, mode='point'):
+        self.iperf_json_dir = ''
+        if not self.save_iperf_json:
+            return
+        dir_name = f'iperf_json_{mode}_{xls_time}'
+        self.iperf_json_dir = os.path.join(report_path, dir_name)
+        os.makedirs(self.iperf_json_dir, exist_ok=True)
+        print2('iperf JSON目录', os.path.abspath(self.iperf_json_dir))
+
+    def _build_iperf_json_path(self, mode, direction, try_index=1, display_name='', stage_name='',
+                               cycle_num='', source_side='client', start_name='', end_name='',
+                               timestamp=None):
+        if not self.save_iperf_json or not self.iperf_json_dir:
+            return ''
+        timestamp = timestamp or time.strftime('%y%m%d_%H%M%S')
+        parts = [mode]
+        if display_name:
+            parts.extend(['point', self._sanitize_path_component(display_name)])
+        if start_name or end_name:
+            parts.extend([
+                self._sanitize_path_component(start_name or 'start'),
+                'to',
+                self._sanitize_path_component(end_name or 'end'),
+            ])
+        if cycle_num not in ['', None]:
+            parts.extend(['cycle', str(cycle_num)])
+        if stage_name:
+            parts.extend(['stage', self._sanitize_path_component(stage_name)])
+        parts.extend([
+            'dir', self._sanitize_path_component(direction or 'bidir'),
+            'try', str(try_index),
+            'src', self._sanitize_path_component(source_side),
+            timestamp,
+        ])
+        return os.path.join(self.iperf_json_dir, '_'.join(parts) + '.json')
+
+    def _build_iperf_json_metadata(self, mode, direction, try_index=1, display_name='', stage_name='',
+                                   cycle_num='', source_side='client', start_name='', end_name=''):
+        return {
+            'mode': mode,
+            'direction': direction or 'bidir',
+            'try_index': try_index,
+            'display_name': display_name,
+            'start_name': start_name,
+            'end_name': end_name,
+            'stage_name': stage_name,
+            'cycle_num': cycle_num,
+            'source_side': source_side,
+            'band': self.iperf_test_dic.get('频段', getattr(self, 'band', '')),
+            'report_subdir': getattr(self, 'report_subdir', ''),
+            'client_nic_name': getattr(self, 'client_nic_name', ''),
+            'stream_time': getattr(self, 'stream_time', ''),
+            'iperf_args': getattr(self, 'iperf_args', ''),
+            'created_at': time.strftime('%Y-%m-%d %H:%M:%S'),
+        }
+
+    def _save_iperf_json_sidecar(self, log_text, sym, mode, direction, try_index=1, display_name='',
+                                 stage_name='', cycle_num='', source_side='client', start_name='',
+                                 end_name=''):
+        if not self.save_iperf_json or not log_text:
+            return ''
+        json_path = self._build_iperf_json_path(
+            mode=mode,
+            direction=direction,
+            try_index=try_index,
+            display_name=display_name,
+            stage_name=stage_name,
+            cycle_num=cycle_num,
+            source_side=source_side,
+            start_name=start_name,
+            end_name=end_name,
+        )
+        metadata = self._build_iperf_json_metadata(
+            mode=mode,
+            direction=direction,
+            try_index=try_index,
+            display_name=display_name,
+            stage_name=stage_name,
+            cycle_num=cycle_num,
+            source_side=source_side,
+            start_name=start_name,
+            end_name=end_name,
+        )
+        try:
+            if self.ipe_c.export_intervals_json(log_text, json_path, sym=sym, metadata=metadata):
+                print2('iperf JSON已保存', os.path.abspath(json_path))
+                return json_path
+            print2('iperf JSON未保存，未解析到interval数据', metadata)
+        except Exception:
+            print2('保存iperf JSON失败', traceback.format_exc())
+        return ''
+
+    def _run_iperf_json_batch_analysis(self):
+        if not self.save_iperf_json or not self.iperf_json_dir or not os.path.isdir(self.iperf_json_dir):
+            return {}
+        try:
+            from iperf_curve_analyzer import batch_analyze_directory
+        except Exception:
+            print2('加载iperf批量分析模块失败', traceback.format_exc())
+            return {}
+        try:
+            result = batch_analyze_directory(self.iperf_json_dir)
+            if result:
+                print2('iperf批量汇总完成', result)
+            return result
+        except Exception:
+            print2('iperf批量汇总失败', traceback.format_exc())
+            return {}
 
     def _parse_poi_list(self, text, field_name):
         text = text.strip()
@@ -634,6 +753,8 @@ class robot_wifi(MyFrame):
         if self.is_iperf:
             self.iperf_xlsName = f'{report_path}/iperf_report%s.xls' % xls_time
             print2('iperf打流日志文件路径', self.iperf_xlsName)
+        self.save_iperf_json = self.checkBox_save_iperf_json.IsChecked() and self.is_iperf
+        self._init_iperf_json_capture(report_path, xls_time, mode='point')
 
         self.stream_time = self.text_stream_time.GetValue()
         print2(f'每次打流时间{self.stream_time}秒')
@@ -711,6 +832,7 @@ class robot_wifi(MyFrame):
             'server_pc':self.server_PC ,
             'server_port' :self.remote_port,
             'iperf_args' : self.iperf_args,
+            'save_iperf_json': ['1' if self.checkBox_save_iperf_json.IsChecked() else '0'][0],
             'telnet_enable': ['1' if self.checkBox_telnet_enable.IsChecked() else '0'][0],
             'telnet_host': self.text_telnet_host.GetValue().strip(),
             'telnet_port': self.text_telnet_port.GetValue().strip(),
@@ -968,9 +1090,18 @@ class robot_wifi(MyFrame):
                         self._write_ping_xls()
 
         # self.web.driver_quit()
+        batch_result = {}
+        if self.is_iperf:
+            batch_result = self._run_iperf_json_batch_analysis()
         self.button_conn_wifi.Enable()
         if self.is_iperf:
             t = f"本次测试已结束，iperf测试结果文件路径{os.path.abspath(self.exc.file_name)}"
+            if self.save_iperf_json and self.iperf_json_dir:
+                t += f"\niperf JSON目录：{os.path.abspath(self.iperf_json_dir)}"
+            if batch_result.get('summary_csv'):
+                t += f"\niperf JSON汇总：{batch_result['summary_csv']}"
+            if batch_result.get('abnormal_csv'):
+                t += f"\n异常样本汇总：{batch_result['abnormal_csv']}"
             print2(t)
             print2(t)
         if self.is_ping:
@@ -1117,6 +1248,7 @@ class robot_wifi(MyFrame):
         self.stream_time = self.text_stream_time.GetValue()
         self.iperf_port = self.text_iperf_port.GetValue()
         self.iperf_args = self.text_iperf_args.GetValue()
+        self.save_iperf_json = self.checkBox_save_iperf_json.IsChecked()
         self.server_PC = self.text_server_PC.GetValue()
         self.infinite_loop = self.checkBox_infinite_loop.IsChecked()
 
@@ -1135,6 +1267,7 @@ class robot_wifi(MyFrame):
             'server_pc': self.server_PC,
             'server_port': self.remote_port,
             'iperf_args': self.iperf_args,
+            'save_iperf_json': ['1' if self.checkBox_save_iperf_json.IsChecked() else '0'][0],
             'roaming_speed': self.roaming_speed,
             'iperf_test_num': self.iperf_test_num,
             'room_test_pois': self.room_test_pois,
@@ -1211,6 +1344,7 @@ class robot_wifi(MyFrame):
             os.mkdir(report_path)
         self.roaming_xlsName = f'{report_path}/roaming_report%s.xls' % xls_time
         print2('漫游测试日志文件路径', self.roaming_xlsName)
+        self._init_iperf_json_capture(report_path, xls_time, mode='roaming')
 
         # 设置Excel标题
         roaming_title_l = ['测试项', '起点', '终点', '频段',
@@ -1250,7 +1384,14 @@ class robot_wifi(MyFrame):
         # self.roaming_exc.file_name = 'report/report/roaming_report260319_150628.xls'
         print2('生成曲线图')
         save_roaming_charts_png(self.roaming_exc.file_name)
+        batch_result = self._run_iperf_json_batch_analysis()
         t = f'漫游测试完成，测试报告路径：{os.path.abspath(self.roaming_exc.file_name)}\n速率图片路径：{os.path.abspath(self.roaming_exc.file_name).replace(".xls",".png")}'
+        if self.save_iperf_json and self.iperf_json_dir:
+            t += f'\niperf JSON目录：{os.path.abspath(self.iperf_json_dir)}'
+        if batch_result.get('summary_csv'):
+            t += f"\niperf JSON汇总：{batch_result['summary_csv']}"
+        if batch_result.get('abnormal_csv'):
+            t += f"\n异常样本汇总：{batch_result['abnormal_csv']}"
         print2(t)
         if not self.stop_tag:
             if self.checkBox_gohome.IsChecked():
@@ -1410,12 +1551,34 @@ class robot_wifi(MyFrame):
             # 解析并收集速率数据
             c_rs = self.ipe_c.get_txt_rs()
             print2('iperf client rs', c_rs)
+            self._save_iperf_json_sidecar(
+                c_rs,
+                sym='RX-C',
+                mode='roaming',
+                direction='tx',
+                try_index=1,
+                stage_name='roaming',
+                source_side='client',
+                start_name=start_name,
+                end_name=end_name,
+            )
             try:
                 avg_send = self.ipe_c.calculate_avg_bandwidth(c_rs, 'RX-C')  # wifi发送（下载）方向，机器人电脑接收速率
             except:
                 avg_send = '无数据'
             s_rs = self._rem_c_more('get_iperf_s_txt_rs', timeout=10)
             print2('iperf server rs', s_rs)
+            self._save_iperf_json_sidecar(
+                s_rs,
+                sym='RX-S',
+                mode='roaming',
+                direction='rx',
+                try_index=1,
+                stage_name='roaming',
+                source_side='server',
+                start_name=start_name,
+                end_name=end_name,
+            )
             try:
                 avg_recv = self.ipe_c.calculate_avg_bandwidth(s_rs, 'RX-S')  # wifi接收（上传）方向，服务器接收速率
             except:
@@ -1905,7 +2068,7 @@ class robot_wifi(MyFrame):
             # ============== 2. 执行iperf测试（接收方向） ==============
             cmd = '-t %s ' % self.stream_time + self.iperf_args
             print2('开始WIFI接收(上传)方向打流...')
-            s_rs = self._iperf_wifi_recept_combined(cmd, ping_obj2)
+            s_rs = self._iperf_wifi_recept_combined(cmd, ping_obj2, try_index=1)
 
             try:
                 wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
@@ -1920,7 +2083,7 @@ class robot_wifi(MyFrame):
 
             # ============== 3. 执行iperf测试（发送方向） ==============
             print2('开始WIFI发送(下载)方向打流...')
-            c_rs = self._iperf_wifi_send_combined(cmd, ping_obj2)
+            c_rs = self._iperf_wifi_send_combined(cmd, ping_obj2, try_index=1)
 
             try:
                 wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')
@@ -1954,7 +2117,7 @@ class robot_wifi(MyFrame):
             except:
                 pass
 
-    def _iperf_wifi_recept_combined(self, cmd, ping_obj, str1='第一次'):
+    def _iperf_wifi_recept_combined(self, cmd, ping_obj, str1='第一次', try_index=1):
         """执行接收方向iperf测试（同时运行ping）"""
         print2(f'开始{str1}WIFI接收(上传)方向打流')
 
@@ -1986,9 +2149,20 @@ class robot_wifi(MyFrame):
             raise Exception(f'{str1}WIFI接收(上传)方向打流，获取远程电脑iperf服务端打流结果失败')
 
         print2('iperf server:\n', s_rs)
+        self._save_iperf_json_sidecar(
+            s_rs,
+            sym='SUM',
+            mode='point',
+            direction='rx',
+            try_index=try_index,
+            display_name=getattr(self, 'current_display_name', ''),
+            stage_name=getattr(self, 'current_test_stage', ''),
+            cycle_num=getattr(self, 'current_test_cycle_num', ''),
+            source_side='server',
+        )
         return s_rs
 
-    def _iperf_wifi_send_combined(self, cmd, ping_obj, str1='第一次'):
+    def _iperf_wifi_send_combined(self, cmd, ping_obj, str1='第一次', try_index=1):
         """执行发送方向iperf测试（同时运行ping）"""
         print2(f'开始{str1}WIFI发送(下载)方向打流')
 
@@ -2015,6 +2189,17 @@ class robot_wifi(MyFrame):
 
         s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
         print2('iperf server:\n', s_rs)
+        self._save_iperf_json_sidecar(
+            c_rs,
+            sym='SUM',
+            mode='point',
+            direction='tx',
+            try_index=try_index,
+            display_name=getattr(self, 'current_display_name', ''),
+            stage_name=getattr(self, 'current_test_stage', ''),
+            cycle_num=getattr(self, 'current_test_cycle_num', ''),
+            source_side='client',
+        )
         return c_rs
 
     def _execute_ping_only_at_point(self, test_cycle_num, display_name):
@@ -2182,6 +2367,8 @@ class robot_wifi(MyFrame):
     def _run_single_test_stage(self, test_cycle_num, display_name, stage_name, direction=''):
         self.current_test_stage = stage_name
         self.current_test_direction = direction
+        self.current_display_name = display_name
+        self.current_test_cycle_num = test_cycle_num
         self.iperf_test_dic['测试阶段'] = stage_name
         self.iperf_test_dic['测试方向'] = direction
         self.ping_test_dic['测试阶段'] = stage_name
@@ -2674,7 +2861,7 @@ class robot_wifi(MyFrame):
         print2("超时")
         return False
 
-    def _iperf_wifi_recept(self, cmd, str1='第一次'):
+    def _iperf_wifi_recept(self, cmd, str1='第一次', try_index=1):
         print2(f'开始{str1}WIFI接收(上传)方向打流')
         try:
             self._rem_c_more('iperf_delete_s_process')
@@ -2699,9 +2886,20 @@ class robot_wifi(MyFrame):
             print2(traceback.format_exc())
             raise Exception(f'{str1}WIFI接收(上传)方向打流，获取远程电脑iperf服务端打流结果失败')
         print2('iperf server:\n', s_rs)
+        self._save_iperf_json_sidecar(
+            s_rs,
+            sym='SUM',
+            mode='point',
+            direction='rx',
+            try_index=try_index,
+            display_name=getattr(self, 'current_display_name', ''),
+            stage_name=getattr(self, 'current_test_stage', ''),
+            cycle_num=getattr(self, 'current_test_cycle_num', ''),
+            source_side='server',
+        )
         return s_rs
 
-    def _iperf_wifi_send(self, cmd, str1='第一次'):
+    def _iperf_wifi_send(self, cmd, str1='第一次', try_index=1):
         print2(f'开始{str1}WIFI发送(下载)方向打流')
         try:
             self._rem_c_more('iperf_delete_s_process')
@@ -2721,12 +2919,23 @@ class robot_wifi(MyFrame):
         print2('iperf client:\n', c_rs)
         s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
         print2('iperf server:\n', s_rs)
+        self._save_iperf_json_sidecar(
+            c_rs,
+            sym='SUM',
+            mode='point',
+            direction='tx',
+            try_index=try_index,
+            display_name=getattr(self, 'current_display_name', ''),
+            stage_name=getattr(self, 'current_test_stage', ''),
+            cycle_num=getattr(self, 'current_test_cycle_num', ''),
+            source_side='client',
+        )
         return c_rs
 
     def _iperf_test_normal(self, text, direction=''):
         cmd = '-t %s ' % self.stream_time + self.iperf_args
         if direction in ['', 'rx']:
-            s_rs = self._iperf_wifi_recept(cmd)
+            s_rs = self._iperf_wifi_recept(cmd, try_index=1)
             try:
                 wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
             except:
@@ -2738,7 +2947,7 @@ class robot_wifi(MyFrame):
                 else:
                     print2('发现wifi断开，尝试重新连接wifi')
                     self._conn_wifi_more(text, self.start_encrypt)
-                s_rs = self._iperf_wifi_recept(cmd, '第二次')
+                s_rs = self._iperf_wifi_recept(cmd, '第二次', try_index=2)
                 try:
                     wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
                 except:
@@ -2751,7 +2960,7 @@ class robot_wifi(MyFrame):
             self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = wifi_recept
 
         if direction in ['', 'tx']:
-            c_rs = self._iperf_wifi_send(cmd)
+            c_rs = self._iperf_wifi_send(cmd, try_index=1)
             try:
                 wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')
             except Exception:
@@ -2764,7 +2973,7 @@ class robot_wifi(MyFrame):
                     print2('发现wifi断开，尝试重新连接wifi')
                     self._conn_wifi_more(text, self.start_encrypt)
 
-                c_rs = self._iperf_wifi_send(cmd, '第二次')
+                c_rs = self._iperf_wifi_send(cmd, '第二次', try_index=2)
                 try:
                     wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')
                 except Exception:

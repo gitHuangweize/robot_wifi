@@ -19,6 +19,23 @@ with open(init_txt, encoding='utf-8') as f:
     a = f.read()
     exec(a)
 
+# Backward-compatible defaults for older init.txt files that may miss newer keys.
+_init_defaults = {
+    'iperf_args': '',
+    'save_iperf_json': '0',
+    'telnet_enable': '0',
+    'telnet_host': '',
+    'telnet_port': '23',
+    'telnet_username': '',
+    'telnet_password': '',
+    'telnet_prompt': '#',
+    'telnet_apply_cmds': '',
+    'telnet_restore_cmds': '',
+    'roaming_speed': '10M',
+}
+for _key, _value in _init_defaults.items():
+    globals().setdefault(_key, _value)
+
 
 class MyFrame(wx.Frame):
 
@@ -621,6 +638,12 @@ class MyFrame(wx.Frame):
                                                         wx.DefaultPosition,
                                                         wx.Size(-1, -1), 0)
         bSizer4521422.Add(self.text_iperf_args, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+
+        self.checkBox_save_iperf_json = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"保存iperf JSON", wx.DefaultPosition,
+                                                    wx.DefaultSize, 0)
+        tmp = [True if save_iperf_json == '1' else False]
+        self.checkBox_save_iperf_json.SetValue(tmp[0])
+        bSizer4521422.Add(self.checkBox_save_iperf_json, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
 
         # 添加一些间距
         bSizer4521422.Add((20, 0), 0, wx.EXPAND, 5)  # 添加20像素的水平间距
