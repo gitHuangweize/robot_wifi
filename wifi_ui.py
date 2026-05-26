@@ -31,6 +31,16 @@ _init_defaults = {
     'telnet_prompt': '#',
     'telnet_apply_cmds': '',
     'telnet_restore_cmds': '',
+    'telnet_auto_initial_cmds': '',
+    'telnet_auto_restore_cmds': '',
+    'antenna1_enable': '0',
+    'antenna1_cmds': '',
+    'antenna2_enable': '0',
+    'antenna2_cmds': '',
+    'antenna3_enable': '0',
+    'antenna3_cmds': '',
+    'antenna4_enable': '0',
+    'antenna4_cmds': '',
     'roaming_speed': '10M',
 }
 for _key, _value in _init_defaults.items():
@@ -651,6 +661,36 @@ class MyFrame(wx.Frame):
         self.text_telnet_restore_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % telnet_restore_cmds,
                                                     wx.DefaultPosition, wx.Size(520, 72), wx.TE_MULTILINE)
         self.text_telnet_restore_cmds.SetHint('一行一条命令')
+        self.text_telnet_auto_initial_cmds = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % telnet_auto_initial_cmds,
+            wx.DefaultPosition, wx.Size(520, 72), wx.TE_MULTILINE
+        )
+        self.text_telnet_auto_initial_cmds.SetHint('一行一条命令')
+        self.text_telnet_auto_restore_cmds = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % telnet_auto_restore_cmds,
+            wx.DefaultPosition, wx.Size(520, 72), wx.TE_MULTILINE
+        )
+        self.text_telnet_auto_restore_cmds.SetHint('一行一条命令')
+        self.checkBox_antenna1 = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"天线1", wx.DefaultPosition, wx.DefaultSize, 0)
+        self.checkBox_antenna1.SetValue(True if antenna1_enable == '1' else False)
+        self.text_antenna1_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % antenna1_cmds,
+                                              wx.DefaultPosition, wx.Size(520, 60), wx.TE_MULTILINE)
+        self.text_antenna1_cmds.SetHint('一行一条命令')
+        self.checkBox_antenna2 = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"天线2", wx.DefaultPosition, wx.DefaultSize, 0)
+        self.checkBox_antenna2.SetValue(True if antenna2_enable == '1' else False)
+        self.text_antenna2_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % antenna2_cmds,
+                                              wx.DefaultPosition, wx.Size(520, 60), wx.TE_MULTILINE)
+        self.text_antenna2_cmds.SetHint('一行一条命令')
+        self.checkBox_antenna3 = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"天线3", wx.DefaultPosition, wx.DefaultSize, 0)
+        self.checkBox_antenna3.SetValue(True if antenna3_enable == '1' else False)
+        self.text_antenna3_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % antenna3_cmds,
+                                              wx.DefaultPosition, wx.Size(520, 60), wx.TE_MULTILINE)
+        self.text_antenna3_cmds.SetHint('一行一条命令')
+        self.checkBox_antenna4 = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"天线4", wx.DefaultPosition, wx.DefaultSize, 0)
+        self.checkBox_antenna4.SetValue(True if antenna4_enable == '1' else False)
+        self.text_antenna4_cmds = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % antenna4_cmds,
+                                              wx.DefaultPosition, wx.Size(520, 60), wx.TE_MULTILINE)
+        self.text_antenna4_cmds.SetHint('一行一条命令')
 
         telnet_section = create_section(u"Telnet 二阶段", u"连接信息、测试入口和配置命令集中管理。")
         telnet_toolbar = wx.BoxSizer(wx.HORIZONTAL)
@@ -683,7 +723,38 @@ class MyFrame(wx.Frame):
         telnet_restore_row = wx.BoxSizer(wx.HORIZONTAL)
         telnet_restore_row.Add(self.m_staticText_telnet_restore, 0, wx.TOP | wx.RIGHT, 4)
         telnet_restore_row.Add(self.text_telnet_restore_cmds, 1, wx.EXPAND, 0)
-        telnet_section.Add(telnet_restore_row, 0, wx.EXPAND | wx.ALL, 10)
+        telnet_section.Add(telnet_restore_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
+
+        self.m_staticText_telnet_auto_initial = wx.StaticText(
+            self.m_panel4, wx.ID_ANY, u"Auto-初始命令", wx.DefaultPosition, wx.Size(110, -1), 0
+        )
+        self.m_staticText_telnet_auto_initial.Wrap(-1)
+        telnet_auto_initial_row = wx.BoxSizer(wx.HORIZONTAL)
+        telnet_auto_initial_row.Add(self.m_staticText_telnet_auto_initial, 0, wx.TOP | wx.RIGHT, 4)
+        telnet_auto_initial_row.Add(self.text_telnet_auto_initial_cmds, 1, wx.EXPAND, 0)
+        telnet_section.Add(telnet_auto_initial_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
+
+        self.m_staticText_telnet_auto_restore = wx.StaticText(
+            self.m_panel4, wx.ID_ANY, u"Auto-回切命令", wx.DefaultPosition, wx.Size(110, -1), 0
+        )
+        self.m_staticText_telnet_auto_restore.Wrap(-1)
+        telnet_auto_restore_row = wx.BoxSizer(wx.HORIZONTAL)
+        telnet_auto_restore_row.Add(self.m_staticText_telnet_auto_restore, 0, wx.TOP | wx.RIGHT, 4)
+        telnet_auto_restore_row.Add(self.text_telnet_auto_restore_cmds, 1, wx.EXPAND, 0)
+        telnet_section.Add(telnet_auto_restore_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
+
+        for checkbox, text_ctrl in [
+            (self.checkBox_antenna1, self.text_antenna1_cmds),
+            (self.checkBox_antenna2, self.text_antenna2_cmds),
+            (self.checkBox_antenna3, self.text_antenna3_cmds),
+            (self.checkBox_antenna4, self.text_antenna4_cmds),
+        ]:
+            row = wx.BoxSizer(wx.HORIZONTAL)
+            row.Add(checkbox, 0, wx.TOP | wx.RIGHT, 10)
+            row.Add(text_ctrl, 1, wx.EXPAND, 0)
+            telnet_section.Add(row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
+
+        telnet_section.AddSpacer(10)
 
         self.checkBox_gohome = wx.CheckBox(self.m_panel4, wx.ID_ANY, u"测试结束后机器人回桩", wx.DefaultPosition,
                                            wx.DefaultSize, 0)

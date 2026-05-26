@@ -14,7 +14,8 @@ from mylib.mythread import *
 sheetName = '打流结果'
 # wifi最大速率，平均速率，放到第三次那一行里面
 iperf_title_l = ['测试项', '机器人位置', '次数', '频段', 'WIFI功率', 'WIFI MAC' ,'WIFI发送(下载)(Mbps)', 'WIFI接收(上传)(Mbps)', '平均WIFI发送(下载)(Mbps)',
-           '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)', '最大WIFI接收(上传)(Mbps)', '测试阶段', '测试方向', '网卡协商速率(Mbps)', '加密方式',
+           '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)', '最大WIFI接收(上传)(Mbps)', '测试阶段', '测试方向', '天线方案', '是否Auto',
+           '最优固定TX方案', '最优固定RX方案', 'auto初始是否最优TX', 'auto初始是否最优RX', 'auto回切是否最优TX', 'auto回切是否最优RX', '网卡协商速率(Mbps)', '加密方式',
            '写入时间']
 # 修改ping标题列表，添加打流次数信息
 ping_title_l = ['测试内容','机器人位置', '打流次数', '频段','WIFI MAC', 'ping开始时间', 'ping结束时间',
@@ -80,6 +81,8 @@ class robot_wifi(MyFrame):
         self.iperf_json_dir = ''
         self.button_test_telnet.Bind(wx.EVT_BUTTON, self.test_telnet)
         self.checkBox_telnet_enable.Bind(wx.EVT_CHECKBOX, self.oncheckBoxTelnet)
+        for checkbox in [self.checkBox_antenna1, self.checkBox_antenna2, self.checkBox_antenna3, self.checkBox_antenna4]:
+            checkbox.Bind(wx.EVT_CHECKBOX, self.oncheckBoxTelnet)
         self._set_telnet_controls()
         threading.Thread(target=print_iter, args=(), daemon=True).start()
         # self.button_start_client.Enable()
@@ -165,12 +168,30 @@ class robot_wifi(MyFrame):
             self.text_telnet_prompt,
             self.text_telnet_apply_cmds,
             self.text_telnet_restore_cmds,
+            self.text_telnet_auto_initial_cmds,
+            self.text_telnet_auto_restore_cmds,
+            self.checkBox_antenna1,
+            self.checkBox_antenna2,
+            self.checkBox_antenna3,
+            self.checkBox_antenna4,
             self.button_test_telnet,
         ]
         if self.checkBox_telnet_enable.IsChecked():
             self._oper_ele('Enable', controls)
         else:
             self._oper_ele('Disable', controls)
+        antenna_controls = [
+            (self.checkBox_antenna1, self.text_antenna1_cmds),
+            (self.checkBox_antenna2, self.text_antenna2_cmds),
+            (self.checkBox_antenna3, self.text_antenna3_cmds),
+            (self.checkBox_antenna4, self.text_antenna4_cmds),
+        ]
+        telnet_enabled = self.checkBox_telnet_enable.IsChecked()
+        for checkbox, text_ctrl in antenna_controls:
+            if telnet_enabled and checkbox.IsChecked():
+                self._oper_ele('Enable', [text_ctrl])
+            else:
+                self._oper_ele('Disable', [text_ctrl])
 
     def set_args_write(self, event):
         self._oper_ele('Enable', self.rtime_info4)
@@ -316,6 +337,14 @@ class robot_wifi(MyFrame):
             raise ValueError(f'{field_name}格式错误{text},请用列表')
         return value
 
+    def _get_antenna_scheme_inputs(self):
+        return [
+            ('天线1', self.checkBox_antenna1.IsChecked(), self.text_antenna1_cmds.GetValue()),
+            ('天线2', self.checkBox_antenna2.IsChecked(), self.text_antenna2_cmds.GetValue()),
+            ('天线3', self.checkBox_antenna3.IsChecked(), self.text_antenna3_cmds.GetValue()),
+            ('天线4', self.checkBox_antenna4.IsChecked(), self.text_antenna4_cmds.GetValue()),
+        ]
+
     def _get_telnet_config(self, require_restore=True):
         config = {
             'enabled': self.checkBox_telnet_enable.IsChecked() and self.is_iperf,
@@ -326,6 +355,10 @@ class robot_wifi(MyFrame):
             'prompt': self.text_telnet_prompt.GetValue().strip() or '#',
             'apply_cmds': self._parse_telnet_commands(self.text_telnet_apply_cmds.GetValue()),
             'restore_cmds': self._parse_telnet_commands(self.text_telnet_restore_cmds.GetValue()),
+            'auto_initial_cmds': self._parse_telnet_commands(self.text_telnet_auto_initial_cmds.GetValue()),
+            'auto_restore_cmds': self._parse_telnet_commands(self.text_telnet_auto_restore_cmds.GetValue()),
+            'mode': 'disabled',
+            'antenna_schemes': [],
         }
         if not config['enabled']:
             return config
@@ -335,10 +368,26 @@ class robot_wifi(MyFrame):
             config['port'] = int(config['port'])
         except Exception:
             raise Exception('Telnet 端口必须为数字')
+        selected_schemes = []
+        for name, enabled, raw_text in self._get_antenna_scheme_inputs():
+            cmds = self._parse_telnet_commands(raw_text)
+            if enabled:
+                if not cmds:
+                    raise Exception(f'请至少填写一条{name}命令')
+                selected_schemes.append({'name': name, 'cmds': cmds})
+        if selected_schemes:
+            if not config['auto_initial_cmds']:
+                raise Exception('请至少填写一条Auto-初始命令')
+            if require_restore and not config['auto_restore_cmds']:
+                raise Exception('请至少填写一条Auto-回切命令')
+            config['mode'] = 'antenna'
+            config['antenna_schemes'] = selected_schemes
+            return config
         if not config['apply_cmds']:
             raise Exception('请至少填写一条Telnet配置命令')
         if require_restore and not config['restore_cmds']:
             raise Exception('请至少填写一条Telnet还原命令')
+        config['mode'] = 'legacy'
         return config
 
     def _run_telnet_commands(self, commands, action_name):
@@ -375,8 +424,14 @@ class robot_wifi(MyFrame):
         try:
             self.is_iperf = True
             self.telnet_config = self._get_telnet_config()
-            self._run_telnet_commands(self.telnet_config['apply_cmds'], '配置验证')
-            self._run_telnet_commands(self.telnet_config['restore_cmds'], '还原验证')
+            if self.telnet_config.get('mode') == 'antenna':
+                self._run_telnet_commands(self.telnet_config['auto_initial_cmds'], 'Auto-初始验证')
+                for scheme in self.telnet_config['antenna_schemes']:
+                    self._run_telnet_commands(scheme['cmds'], f'{scheme["name"]}验证')
+                self._run_telnet_commands(self.telnet_config['auto_restore_cmds'], 'Auto-回切验证')
+            else:
+                self._run_telnet_commands(self.telnet_config['apply_cmds'], '配置验证')
+                self._run_telnet_commands(self.telnet_config['restore_cmds'], '还原验证')
             wx.CallAfter(wx.MessageBox, 'Telnet连接和命令验证成功')
         except Exception as e:
             print2(traceback.format_exc())
@@ -841,6 +896,16 @@ class robot_wifi(MyFrame):
             'telnet_prompt': self.text_telnet_prompt.GetValue().strip() or '#',
             'telnet_apply_cmds': self.text_telnet_apply_cmds.GetValue(),
             'telnet_restore_cmds': self.text_telnet_restore_cmds.GetValue(),
+            'telnet_auto_initial_cmds': self.text_telnet_auto_initial_cmds.GetValue(),
+            'telnet_auto_restore_cmds': self.text_telnet_auto_restore_cmds.GetValue(),
+            'antenna1_enable': ['1' if self.checkBox_antenna1.IsChecked() else '0'][0],
+            'antenna1_cmds': self.text_antenna1_cmds.GetValue(),
+            'antenna2_enable': ['1' if self.checkBox_antenna2.IsChecked() else '0'][0],
+            'antenna2_cmds': self.text_antenna2_cmds.GetValue(),
+            'antenna3_enable': ['1' if self.checkBox_antenna3.IsChecked() else '0'][0],
+            'antenna3_cmds': self.text_antenna3_cmds.GetValue(),
+            'antenna4_enable': ['1' if self.checkBox_antenna4.IsChecked() else '0'][0],
+            'antenna4_cmds': self.text_antenna4_cmds.GetValue(),
             'iperf_test_num' : self.iperf_test_num,
             'room_test_pois': self.room_test_pois,
             'distance_test_pois':self.distance_test_pois,
@@ -860,6 +925,7 @@ class robot_wifi(MyFrame):
             rs = f.read()
 
         with open(init_txt, 'w',encoding='utf-8') as f:
+            written_keys = set()
             for v in rs.split('\n'):
                 is_tag = False
                 for k in init_txt_d:
@@ -871,14 +937,32 @@ class robot_wifi(MyFrame):
                         else:
                             if k in ['telnet_enable', 'telnet_host', 'telnet_port', 'telnet_username',
                                      'telnet_password', 'telnet_prompt', 'telnet_apply_cmds',
-                                     'telnet_restore_cmds']:
+                                     'telnet_restore_cmds', 'telnet_auto_initial_cmds',
+                                     'telnet_auto_restore_cmds', 'antenna1_enable', 'antenna1_cmds',
+                                     'antenna2_enable', 'antenna2_cmds', 'antenna3_enable',
+                                     'antenna3_cmds', 'antenna4_enable', 'antenna4_cmds']:
                                 f.write(f"{k}={repr(init_txt_d[k])}\n")
                             else:
                                 f.write(f"{k}='{init_txt_d[k]}'\n")
+                        written_keys.add(k)
                         is_tag = True
                         break
                 if not is_tag:
                     f.write(v+'\n')
+            for k, value in init_txt_d.items():
+                if k in written_keys:
+                    continue
+                if k in ['room_test_pois', 'distance_test_pois', 'circle_test_pois']:
+                    f.write(f"{k}={value}\n")
+                elif k in ['telnet_enable', 'telnet_host', 'telnet_port', 'telnet_username',
+                           'telnet_password', 'telnet_prompt', 'telnet_apply_cmds',
+                           'telnet_restore_cmds', 'telnet_auto_initial_cmds',
+                           'telnet_auto_restore_cmds', 'antenna1_enable', 'antenna1_cmds',
+                           'antenna2_enable', 'antenna2_cmds', 'antenna3_enable',
+                           'antenna3_cmds', 'antenna4_enable', 'antenna4_cmds']:
+                    f.write(f"{k}={repr(value)}\n")
+                else:
+                    f.write(f"{k}='{value}'\n")
 
         if self.is_iperf:
             try:
@@ -1848,6 +1932,14 @@ class robot_wifi(MyFrame):
                 self.iperf_test_dic['平均WIFI接收(上传)(Mbps)'] = ''
                 self.iperf_test_dic['最大WIFI发送(下载)(Mbps)'] = ''
                 self.iperf_test_dic['最大WIFI接收(上传)(Mbps)'] = ''
+                self.iperf_test_dic['天线方案'] = ''
+                self.iperf_test_dic['是否Auto'] = ''
+                self.iperf_test_dic['最优固定TX方案'] = ''
+                self.iperf_test_dic['最优固定RX方案'] = ''
+                self.iperf_test_dic['auto初始是否最优TX'] = ''
+                self.iperf_test_dic['auto初始是否最优RX'] = ''
+                self.iperf_test_dic['auto回切是否最优TX'] = ''
+                self.iperf_test_dic['auto回切是否最优RX'] = ''
 
                 if self.is_ping:
                     for k in ping_keys:
@@ -1859,6 +1951,9 @@ class robot_wifi(MyFrame):
                     '原始': {'send': [], 'recv': []},
                     '改参后': {'send': [], 'recv': []},
                 }
+                self.point_scheme_records = []
+                self.current_antenna_scheme = ''
+                self.current_is_auto_scheme = ''
 
                 self.liu_test_d = {'average_send': [], 'average_recept': [], 'max_send': [], 'max_recept': []}
 
@@ -2293,6 +2388,9 @@ class robot_wifi(MyFrame):
             self._write_ping_xls()
 
     def _execute_point_cycle_with_optional_telnet(self, test_cycle_num, display_name):
+        if self.telnet_config.get('mode') == 'antenna' and self.is_iperf:
+            self._execute_antenna_cycle(test_cycle_num, display_name)
+            return
         if self.is_ping:
             self._execute_stage_cycle_with_optional_telnet(test_cycle_num, display_name)
             return
@@ -2324,6 +2422,78 @@ class robot_wifi(MyFrame):
                         if not apply_failed:
                             self._write_telnet_failure_result('改参后', direction, f'Telnet还原失败: {e}')
                         return
+
+    def _execute_antenna_cycle(self, test_cycle_num, display_name):
+        self._run_antenna_scheme_stage(
+            test_cycle_num,
+            display_name,
+            stage_name='auto-初始',
+            scheme_name='auto-初始',
+            is_auto='是',
+            commands=self.telnet_config['auto_initial_cmds'],
+        )
+        for scheme in self.telnet_config.get('antenna_schemes', []):
+            self._run_antenna_scheme_stage(
+                test_cycle_num,
+                display_name,
+                stage_name=scheme['name'],
+                scheme_name=scheme['name'],
+                is_auto='否',
+                commands=scheme['cmds'],
+            )
+        self._run_antenna_scheme_stage(
+            test_cycle_num,
+            display_name,
+            stage_name='auto-回切',
+            scheme_name='auto-回切',
+            is_auto='是',
+            commands=self.telnet_config['auto_restore_cmds'],
+        )
+        self._finalize_antenna_scheme_records()
+
+    def _run_antenna_scheme_stage(self, test_cycle_num, display_name, stage_name, scheme_name, is_auto, commands):
+        command_ok = True
+        try:
+            self._run_telnet_commands(commands, f'{scheme_name}切换')
+        except Exception as e:
+            command_ok = False
+            message = f'Telnet命令失败: {e}'
+            print2(message)
+            self._write_antenna_failure_result(test_cycle_num, display_name, stage_name, scheme_name, is_auto, message)
+
+        if not command_ok:
+            return
+        try:
+            self._run_single_test_stage(
+                test_cycle_num,
+                display_name,
+                stage_name,
+                antenna_scheme=scheme_name,
+                is_auto_scheme=is_auto,
+            )
+        except Exception as e:
+            message = f'{e}失败'
+            print2(f'{scheme_name}测速失败: {e}')
+            self._write_antenna_failure_result(test_cycle_num, display_name, stage_name, scheme_name, is_auto, message)
+
+    def _write_antenna_failure_result(self, test_cycle_num, display_name, stage_name, scheme_name, is_auto, message):
+        self.current_test_stage = stage_name
+        self.current_test_direction = ''
+        self.current_display_name = display_name
+        self.current_test_cycle_num = test_cycle_num
+        self.current_antenna_scheme = scheme_name
+        self.current_is_auto_scheme = is_auto
+        self.iperf_test_dic['测试阶段'] = stage_name
+        self.iperf_test_dic['测试方向'] = ''
+        self.iperf_test_dic['天线方案'] = scheme_name
+        self.iperf_test_dic['是否Auto'] = is_auto
+        self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = message
+        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = message
+        self.iperf_test_dic['平均WIFI发送(下载)(Mbps)'] = ''
+        self.iperf_test_dic['平均WIFI接收(上传)(Mbps)'] = ''
+        self.iperf_test_dic['最大WIFI发送(下载)(Mbps)'] = ''
+        self.iperf_test_dic['最大WIFI接收(上传)(Mbps)'] = ''
+        self._write_xls()
 
     def _execute_stage_cycle_with_optional_telnet(self, test_cycle_num, display_name):
         self._run_single_test_stage(test_cycle_num, display_name, '原始')
@@ -2367,6 +2537,8 @@ class robot_wifi(MyFrame):
         self.current_test_direction = direction
         self.iperf_test_dic['测试阶段'] = stage_name
         self.iperf_test_dic['测试方向'] = direction
+        self.iperf_test_dic['天线方案'] = ''
+        self.iperf_test_dic['是否Auto'] = ''
         self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = ''
         self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = ''
         if direction == 'rx':
@@ -2376,13 +2548,19 @@ class robot_wifi(MyFrame):
         if self.is_iperf:
             self._write_xls()
 
-    def _run_single_test_stage(self, test_cycle_num, display_name, stage_name, direction=''):
+    def _run_single_test_stage(self, test_cycle_num, display_name, stage_name, direction='',
+                               antenna_scheme='', is_auto_scheme=''):
         self.current_test_stage = stage_name
         self.current_test_direction = direction
         self.current_display_name = display_name
         self.current_test_cycle_num = test_cycle_num
+        self.current_antenna_scheme = antenna_scheme
+        self.current_is_auto_scheme = is_auto_scheme
+        self.stage_stats.setdefault(self.current_test_stage, {'send': [], 'recv': []})
         self.iperf_test_dic['测试阶段'] = stage_name
         self.iperf_test_dic['测试方向'] = direction
+        self.iperf_test_dic['天线方案'] = antenna_scheme
+        self.iperf_test_dic['是否Auto'] = is_auto_scheme
         self.ping_test_dic['测试阶段'] = stage_name
         self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = ''
         self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = ''
@@ -2390,6 +2568,12 @@ class robot_wifi(MyFrame):
         self.iperf_test_dic['平均WIFI接收(上传)(Mbps)'] = ''
         self.iperf_test_dic['最大WIFI发送(下载)(Mbps)'] = ''
         self.iperf_test_dic['最大WIFI接收(上传)(Mbps)'] = ''
+        self.iperf_test_dic['最优固定TX方案'] = ''
+        self.iperf_test_dic['最优固定RX方案'] = ''
+        self.iperf_test_dic['auto初始是否最优TX'] = ''
+        self.iperf_test_dic['auto初始是否最优RX'] = ''
+        self.iperf_test_dic['auto回切是否最优TX'] = ''
+        self.iperf_test_dic['auto回切是否最优RX'] = ''
 
         if self.is_iperf and self.is_ping:
             print2(f'第{test_cycle_num}次：开始{stage_name}阶段 ping和iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
@@ -2402,6 +2586,51 @@ class robot_wifi(MyFrame):
         elif self.is_ping:
             print2(f'第{test_cycle_num}次：开始{stage_name}阶段单独ping测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
             self._execute_ping_only_at_point(test_cycle_num, display_name)
+
+    def _finalize_antenna_scheme_records(self):
+        if not self.point_scheme_records:
+            return
+        fixed_records = [record for record in self.point_scheme_records if record['is_auto'] == '否']
+        auto_initial = next((record for record in self.point_scheme_records if record['scheme'] == 'auto-初始'), None)
+        auto_restore = next((record for record in self.point_scheme_records if record['scheme'] == 'auto-回切'), None)
+        best_send_scheme = self._get_best_scheme_name(fixed_records, 'send')
+        best_recv_scheme = self._get_best_scheme_name(fixed_records, 'recv')
+
+        for record in self.point_scheme_records:
+            updates = {
+                '最优固定TX方案': best_send_scheme,
+                '最优固定RX方案': best_recv_scheme,
+                'auto初始是否最优TX': '',
+                'auto初始是否最优RX': '',
+                'auto回切是否最优TX': '',
+                'auto回切是否最优RX': '',
+            }
+            if auto_initial and best_send_scheme:
+                updates['auto初始是否最优TX'] = self._compare_scheme_result(auto_initial, fixed_records, 'send', best_send_scheme)
+            if auto_initial and best_recv_scheme:
+                updates['auto初始是否最优RX'] = self._compare_scheme_result(auto_initial, fixed_records, 'recv', best_recv_scheme)
+            if auto_restore and best_send_scheme:
+                updates['auto回切是否最优TX'] = self._compare_scheme_result(auto_restore, fixed_records, 'send', best_send_scheme)
+            if auto_restore and best_recv_scheme:
+                updates['auto回切是否最优RX'] = self._compare_scheme_result(auto_restore, fixed_records, 'recv', best_recv_scheme)
+            for key, value in updates.items():
+                self.iperf_test_dic[key] = value
+                self.exc.write_value(record['row'], self.title_d[key], value)
+
+    def _get_best_scheme_name(self, records, metric):
+        candidates = [record for record in records if record.get(metric) is not None]
+        if not candidates:
+            return ''
+        return max(candidates, key=lambda item: item[metric])['scheme']
+
+    def _compare_scheme_result(self, auto_record, fixed_records, metric, best_scheme_name):
+        auto_value = auto_record.get(metric)
+        if auto_value is None:
+            return '否'
+        best_record = next((record for record in fixed_records if record['scheme'] == best_scheme_name), None)
+        if not best_record or best_record.get(metric) is None:
+            return ''
+        return '是' if auto_value >= best_record[metric] else '否'
 
     def _update_stage_summary_if_needed(self, test_cycle_num):
         if not self.is_iperf or test_cycle_num != self.iperf_test_num:
@@ -2556,6 +2785,8 @@ class robot_wifi(MyFrame):
         self.exc.set_file(self.exc.file_name, sheetName)  # 不set的话获取不到最新的最多行
         line = self.exc.get_max_lines()  # 获取下一行的索引
         self.line = line
+        send_value = None
+        recv_value = None
         self.iperf_test_dic['写入时间'] = time.strftime('%y%m%d %H:%M:%S')
         tmp_k = ['WIFI发送(下载)(Mbps)', 'WIFI接收(上传)(Mbps)']
 
@@ -2570,9 +2801,11 @@ class robot_wifi(MyFrame):
                         continue
                 rate_value = float(self.iperf_test_dic[k])
                 if k == 'WIFI发送(下载)(Mbps)':
+                    send_value = rate_value
                     self.send_liu_list.append(rate_value)
                     self.stage_stats[self.current_test_stage]['send'].append(rate_value)
                 elif k == 'WIFI接收(上传)(Mbps)':
+                    recv_value = rate_value
                     self.recept_liu_list.append(rate_value)
                     self.stage_stats[self.current_test_stage]['recv'].append(rate_value)
 
@@ -2587,6 +2820,14 @@ class robot_wifi(MyFrame):
 
             else:
                 self.exc.write_value(line, self.title_d[k], self.iperf_test_dic[k])
+        if hasattr(self, 'telnet_config') and self.telnet_config.get('mode') == 'antenna':
+            self.point_scheme_records.append({
+                'row': line,
+                'scheme': self.iperf_test_dic.get('天线方案', ''),
+                'is_auto': self.iperf_test_dic.get('是否Auto', ''),
+                'send': send_value,
+                'recv': recv_value,
+            })
 
     def _get_server_ipeIp(self):
         self.iperf_s_ip = self.server_PC
