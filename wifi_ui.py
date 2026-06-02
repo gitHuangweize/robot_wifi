@@ -23,6 +23,14 @@ with open(init_txt, encoding='utf-8') as f:
 _init_defaults = {
     'iperf_args': '',
     'save_iperf_json': '0',
+    'compare_onu_ip': '',
+    'compare_test_enable': '1',
+    'compare_ssid24': '',
+    'compare_psw24': '',
+    'compare_ssid5': '',
+    'compare_psw5': '',
+    'compare_ssid6': '',
+    'compare_psw6': '',
     'telnet_enable': '0',
     'telnet_host': '',
     'telnet_port': '23',
@@ -574,6 +582,9 @@ class MyFrame(wx.Frame):
             grid.Add(ctrl, 1, wx.EXPAND, 0)
 
         self.text_onu_ip = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % onu_ip, wx.DefaultPosition, wx.Size(160, -1), 0)
+        self.text_compare_onu_ip = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % compare_onu_ip, wx.DefaultPosition, wx.Size(160, -1), 0
+        )
         self.text_stream_time = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % stream_time, wx.DefaultPosition,
                                             wx.Size(90, -1), 0)
         self.text_iperf_port = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % iperf_port, wx.DefaultPosition,
@@ -583,13 +594,49 @@ class MyFrame(wx.Frame):
         self.text_remote_port = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % server_port, wx.DefaultPosition,
                                             wx.Size(90, -1), 0)
 
+        self.text_compare_ssid24 = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % compare_ssid24, wx.DefaultPosition, wx.Size(180, -1), 0
+        )
+        self.text_compare_psw24 = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % compare_psw24, wx.DefaultPosition, wx.Size(180, -1), 0
+        )
+        self.text_compare_ssid5 = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % compare_ssid5, wx.DefaultPosition, wx.Size(180, -1), 0
+        )
+        self.text_compare_psw5 = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % compare_psw5, wx.DefaultPosition, wx.Size(180, -1), 0
+        )
+        self.text_compare_ssid6 = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % compare_ssid6, wx.DefaultPosition, wx.Size(180, -1), 0
+        )
+        self.text_compare_psw6 = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % compare_psw6, wx.DefaultPosition, wx.Size(180, -1), 0
+        )
+        self.checkBox_compare_test_enable = wx.CheckBox(
+            self.m_panel4, wx.ID_ANY, u"启用对比设备B测试", wx.DefaultPosition, wx.DefaultSize, 0
+        )
+        self.checkBox_compare_test_enable.SetValue(True if compare_test_enable == '1' else False)
+
         connection_section = create_section(u"基础连接", u"服务端和客户端共用的连接参数集中放在这里。")
         connection_grid = create_form_grid(6)
-        add_field(connection_grid, u"ONU IP", self.text_onu_ip)
+        add_field(connection_grid, u"设备A ONU IP", self.text_onu_ip)
+        add_field(connection_grid, u"设备B ONU IP", self.text_compare_onu_ip)
         add_field(connection_grid, u"server PC*", self.text_server_PC)
         add_field(connection_grid, u"远程端口*", self.text_remote_port)
         connection_section.Add(connection_grid, 0, wx.EXPAND | wx.ALL, 10)
         bSizer455.Add(connection_section, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
+
+        compare_section = create_section(u"对比设备 B", u"同一点位同一次数下，设备 A 测完后立即切到设备 B 测 tx/rx。")
+        compare_section.Add(self.checkBox_compare_test_enable, 0, wx.LEFT | wx.RIGHT | wx.TOP, 10)
+        compare_grid = create_form_grid(4)
+        add_field(compare_grid, u"2.4G SSID", self.text_compare_ssid24)
+        add_field(compare_grid, u"2.4G 密码", self.text_compare_psw24)
+        add_field(compare_grid, u"5G SSID", self.text_compare_ssid5)
+        add_field(compare_grid, u"5G 密码", self.text_compare_psw5)
+        add_field(compare_grid, u"6G SSID", self.text_compare_ssid6)
+        add_field(compare_grid, u"6G 密码", self.text_compare_psw6)
+        compare_section.Add(compare_grid, 0, wx.EXPAND | wx.ALL, 10)
+        bSizer455.Add(compare_section, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
 
         self.text_iperf_args = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % iperf_args, wx.DefaultPosition,
                                            wx.Size(420, -1), 0)
@@ -858,6 +905,7 @@ class MyFrame(wx.Frame):
         self.checkBox_24g.Bind(wx.EVT_CHECKBOX, self.oncheckBox24)
         self.checkBox_5g.Bind(wx.EVT_CHECKBOX, self.oncheckBox5)
         self.checkBox_6g.Bind(wx.EVT_CHECKBOX, self.oncheckBox6)
+        self.checkBox_compare_test_enable.Bind(wx.EVT_CHECKBOX, self.oncheckBoxCompareTest)
         # self.radio_one.Bind( wx.EVT_RADIOBUTTON, self.set_args_write )
         # self.radio_all.Bind( wx.EVT_RADIOBUTTON, self.set_args_onlyread )
         self.button_conn_wifi.Bind(wx.EVT_BUTTON, self.conn_wifi)
@@ -897,6 +945,9 @@ class MyFrame(wx.Frame):
         event.Skip()
 
     def oncheckBox5(self, event):
+        event.Skip()
+
+    def oncheckBoxCompareTest(self, event):
         event.Skip()
 
     def set_args_write(self, event):

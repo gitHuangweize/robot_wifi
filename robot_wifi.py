@@ -13,7 +13,7 @@ from mylib.mythread import *
 
 sheetName = '打流结果'
 # wifi最大速率，平均速率，放到第三次那一行里面
-iperf_title_l = ['测试项', '机器人位置', '次数', '频段', 'WIFI功率', 'WIFI MAC' ,'WIFI发送(下载)(Mbps)', 'WIFI接收(上传)(Mbps)', '平均WIFI发送(下载)(Mbps)',
+iperf_title_l = ['测试项', '机器人位置', '次数', '频段', '测试设备', '测试设备IP', '测试SSID', 'WIFI功率', 'WIFI MAC' ,'WIFI发送(下载)(Mbps)', 'WIFI接收(上传)(Mbps)', '平均WIFI发送(下载)(Mbps)',
            '平均WIFI接收(上传)(Mbps)', '最大WIFI发送(下载)(Mbps)', '最大WIFI接收(上传)(Mbps)', '测试阶段', '测试方向', '天线方案', '是否Auto',
            '最优固定TX方案', '最优固定RX方案', 'auto初始是否最优TX', 'auto初始是否最优RX', 'auto回切是否最优TX', 'auto回切是否最优RX', '网卡协商速率(Mbps)', '加密方式',
            '写入时间']
@@ -81,9 +81,11 @@ class robot_wifi(MyFrame):
         self.iperf_json_dir = ''
         self.button_test_telnet.Bind(wx.EVT_BUTTON, self.test_telnet)
         self.checkBox_telnet_enable.Bind(wx.EVT_CHECKBOX, self.oncheckBoxTelnet)
+        self.checkBox_compare_test_enable.Bind(wx.EVT_CHECKBOX, self.oncheckBoxCompareTest)
         for checkbox in [self.checkBox_antenna1, self.checkBox_antenna2, self.checkBox_antenna3, self.checkBox_antenna4]:
             checkbox.Bind(wx.EVT_CHECKBOX, self.oncheckBoxTelnet)
         self._set_telnet_controls()
+        self._set_compare_test_controls()
         threading.Thread(target=print_iter, args=(), daemon=True).start()
         # self.button_start_client.Enable()
 
@@ -159,6 +161,9 @@ class robot_wifi(MyFrame):
     def oncheckBoxTelnet(self, event):
         self._set_telnet_controls()
 
+    def oncheckBoxCompareTest(self, event):
+        self._set_compare_test_controls()
+
     def _set_telnet_controls(self):
         controls = [
             self.text_telnet_host,
@@ -192,6 +197,21 @@ class robot_wifi(MyFrame):
                 self._oper_ele('Enable', [text_ctrl])
             else:
                 self._oper_ele('Disable', [text_ctrl])
+
+    def _set_compare_test_controls(self):
+        controls = [
+            self.text_compare_onu_ip,
+            self.text_compare_ssid24,
+            self.text_compare_psw24,
+            self.text_compare_ssid5,
+            self.text_compare_psw5,
+            self.text_compare_ssid6,
+            self.text_compare_psw6,
+        ]
+        if self.checkBox_compare_test_enable.IsChecked():
+            self._oper_ele('Enable', controls)
+        else:
+            self._oper_ele('Disable', controls)
 
     def set_args_write(self, event):
         self._oper_ele('Enable', self.rtime_info4)
@@ -232,6 +252,13 @@ class robot_wifi(MyFrame):
             return ''
         timestamp = timestamp or time.strftime('%y%m%d_%H%M%S')
         parts = [mode]
+        device_token = (
+            getattr(self, 'current_device_label', '') or
+            getattr(self, 'current_device_name', '') or
+            getattr(self, 'onu_ip', '')
+        )
+        if device_token:
+            parts.extend(['device', self._sanitize_path_component(device_token)])
         if display_name:
             parts.extend(['point', self._sanitize_path_component(display_name)])
         if start_name or end_name:
@@ -265,6 +292,10 @@ class robot_wifi(MyFrame):
             'cycle_num': cycle_num,
             'source_side': source_side,
             'band': self.iperf_test_dic.get('频段', getattr(self, 'band', '')),
+            'device_label': getattr(self, 'current_device_label', ''),
+            'device_name': getattr(self, 'current_device_name', ''),
+            'device_ip': getattr(self, 'onu_ip', ''),
+            'device_ssid': getattr(self, 'ssid', ''),
             'report_subdir': getattr(self, 'report_subdir', ''),
             'client_nic_name': getattr(self, 'client_nic_name', ''),
             'stream_time': getattr(self, 'stream_time', ''),
@@ -336,6 +367,123 @@ class robot_wifi(MyFrame):
         if not isinstance(value, list):
             raise ValueError(f'{field_name}格式错误{text},请用列表')
         return value
+
+    def _build_test_devices(self):
+        devices = [
+            {
+                'label': 'A',
+                'name': '设备A',
+                'onu_ip': self.text_onu_ip.GetValue().strip(),
+                'bands': {
+                    '24': {'ssid': self.text_ssid24.GetValue(), 'psw': self.text_psw24.GetValue()},
+                    '5': {'ssid': self.text_ssid5.GetValue(), 'psw': self.text_psw5.GetValue()},
+                    '6': {'ssid': self.text_ssid6.GetValue(), 'psw': self.text_psw6.GetValue()},
+                }
+            }
+        ]
+        if not self.checkBox_compare_test_enable.IsChecked():
+            return devices
+        compare_onu_ip = self.text_compare_onu_ip.GetValue().strip()
+        compare_band_values = {
+            '24': {'ssid': self.text_compare_ssid24.GetValue(), 'psw': self.text_compare_psw24.GetValue()},
+            '5': {'ssid': self.text_compare_ssid5.GetValue(), 'psw': self.text_compare_psw5.GetValue()},
+            '6': {'ssid': self.text_compare_ssid6.GetValue(), 'psw': self.text_compare_psw6.GetValue()},
+        }
+        if compare_onu_ip or any(v['ssid'].strip() or v['psw'].strip() for v in compare_band_values.values()):
+            devices.append({
+                'label': 'B',
+                'name': '设备B',
+                'onu_ip': compare_onu_ip,
+                'bands': compare_band_values,
+            })
+        return devices
+
+    def _validate_test_devices(self, devices, enabled_bands):
+        if not devices:
+            raise ValueError('未读取到测试设备配置')
+        for device in devices:
+            if not device['onu_ip']:
+                raise ValueError(f"{device['name']} ONU IP不能为空")
+            for band in enabled_bands:
+                band_cfg = device['bands'][band]
+                if not band_cfg['ssid'].strip():
+                    raise ValueError(f"{device['name']} 请填写{band}G ssid名称")
+                if not band_cfg['psw'].strip():
+                    raise ValueError(f"{device['name']} 请填写{band}G 密码")
+
+    def _create_device_runtime_state(self):
+        return {
+            'send_liu_list': [],
+            'recept_liu_list': [],
+            'stage_stats': {
+                '原始': {'send': [], 'recv': []},
+                '改参后': {'send': [], 'recv': []},
+            },
+            'point_scheme_records': [],
+            'current_antenna_scheme': '',
+            'current_is_auto_scheme': '',
+            'liu_test_d': {'average_send': [], 'average_recept': [], 'max_send': [], 'max_recept': []},
+            'last_line': None,
+        }
+
+    def _restore_device_runtime_state(self, runtime_state):
+        self.send_liu_list = runtime_state['send_liu_list']
+        self.recept_liu_list = runtime_state['recept_liu_list']
+        self.stage_stats = runtime_state['stage_stats']
+        self.point_scheme_records = runtime_state['point_scheme_records']
+        self.current_antenna_scheme = runtime_state['current_antenna_scheme']
+        self.current_is_auto_scheme = runtime_state['current_is_auto_scheme']
+        self.liu_test_d = runtime_state['liu_test_d']
+        self.line = runtime_state.get('last_line')
+
+    def _save_device_runtime_state(self, runtime_state):
+        runtime_state['send_liu_list'] = self.send_liu_list
+        runtime_state['recept_liu_list'] = self.recept_liu_list
+        runtime_state['stage_stats'] = self.stage_stats
+        runtime_state['point_scheme_records'] = self.point_scheme_records
+        runtime_state['current_antenna_scheme'] = self.current_antenna_scheme
+        runtime_state['current_is_auto_scheme'] = self.current_is_auto_scheme
+        runtime_state['liu_test_d'] = self.liu_test_d
+        runtime_state['last_line'] = getattr(self, 'line', None)
+
+    def _load_test_device_context(self, device_cfg, band):
+        band_cfg = device_cfg['bands'][band]
+        self.current_device = device_cfg
+        self.current_device_label = device_cfg['label']
+        self.current_device_name = device_cfg['name']
+        self.current_device_band = band
+        self.onu_ip = device_cfg['onu_ip']
+        self.ssid = band_cfg['ssid']
+        self.psw = band_cfg['psw']
+        self.ssid_text = f'ssid{band}'
+        self.psw_text = f'psw{band}'
+        self.han.data_d[self.ssid_text] = self.ssid
+        self.han.data_d[self.psw_text] = self.psw
+        self.iperf_test_dic['测试设备'] = self.current_device_name
+        self.iperf_test_dic['测试设备IP'] = self.onu_ip
+        self.iperf_test_dic['测试SSID'] = self.ssid
+        if self.is_ping:
+            self.ping_test_dic['测试设备'] = self.current_device_name
+            self.ping_test_dic['测试设备IP'] = self.onu_ip
+            self.ping_test_dic['测试SSID'] = self.ssid
+        self.text_wifi.SetValue(self.ssid)
+        try:
+            current_seg_ip = self.reg.get_sameSeg_ip(self.onu_ip)
+            if current_seg_ip:
+                self.iperf_c_ip = current_seg_ip
+        except Exception:
+            pass
+        self.rem_c.send_data(onu_ip=self.onu_ip)
+
+    def _set_band_runtime_config(self, band, config):
+        self.band = band
+        self.iperf_test_dic['频段'] = config['label']
+        self.ping_test_dic['频段'] = config['label']
+
+    def _get_active_test_devices(self):
+        if self.is_iperf:
+            return self.test_devices
+        return self.test_devices[:1]
 
     def _get_antenna_scheme_inputs(self):
         return [
@@ -725,6 +873,8 @@ class robot_wifi(MyFrame):
         self.text_start_time.SetValue(time.strftime("%H:%M:%S"))
         # self.onu_wifi_pro5 = "axacna"
         self.onu_ip = self.text_onu_ip.GetValue()
+        self.compare_onu_ip = self.text_compare_onu_ip.GetValue().strip()
+        self.compare_test_enable = self.checkBox_compare_test_enable.IsChecked()
         self.angle_fixed = self.checkBox_angle_fixed.IsChecked()
         if self.angle_fixed:
             print2('机器人固定角度')
@@ -775,18 +925,19 @@ class robot_wifi(MyFrame):
 
         checkBox_24g = self.checkBox_24g.IsChecked()
         self.ssid24 = self.text_ssid24.GetValue()
-        if checkBox_24g and not self.ssid24:
-            wx.MessageBox('请填写2.4g ssid名称')
-            return
         checkBox_5g = self.checkBox_5g.IsChecked()
         self.ssid5 = self.text_ssid5.GetValue()
-        if checkBox_5g and not self.ssid5:
-            wx.MessageBox('请填写5g ssid名称')
-            return
         checkBox_6g = self.checkBox_6g.IsChecked()
         self.ssid6 = self.text_ssid6.GetValue()
-        if checkBox_6g and not self.ssid6:
-            wx.MessageBox('请填写6g ssid名称')
+        enabled_bands = [band for band, checked in [('24', checkBox_24g), ('5', checkBox_5g), ('6', checkBox_6g)] if checked]
+        if not enabled_bands:
+            wx.MessageBox('2.4g / 5g / 6g 至少勾选一个')
+            return
+        self.test_devices = self._build_test_devices()
+        try:
+            self._validate_test_devices(self.test_devices, enabled_bands)
+        except ValueError as e:
+            wx.MessageBox(str(e))
             return
 
         self.is_ping = self.checkBox_ping.IsChecked()
@@ -817,6 +968,12 @@ class robot_wifi(MyFrame):
         self.psw24 = self.text_psw24.GetValue()
         self.psw5 = self.text_psw5.GetValue()
         self.psw6 = self.text_psw6.GetValue()
+        self.compare_ssid24 = self.text_compare_ssid24.GetValue()
+        self.compare_psw24 = self.text_compare_psw24.GetValue()
+        self.compare_ssid5 = self.text_compare_ssid5.GetValue()
+        self.compare_psw5 = self.text_compare_psw5.GetValue()
+        self.compare_ssid6 = self.text_compare_ssid6.GetValue()
+        self.compare_psw6 = self.text_compare_psw6.GetValue()
         # self.web.psw24 = self.psw24
         # self.web.psw5 = self.psw5
         self.iperf_args = self.text_iperf_args.GetValue()
@@ -881,6 +1038,14 @@ class robot_wifi(MyFrame):
             'ssid6': self.ssid6,
             'psw6': self.psw6,
             'onu_ip':self.onu_ip,
+            'compare_test_enable': ['1' if self.checkBox_compare_test_enable.IsChecked() else '0'][0],
+            'compare_onu_ip': self.compare_onu_ip,
+            'compare_ssid24': self.compare_ssid24,
+            'compare_psw24': self.compare_psw24,
+            'compare_ssid5': self.compare_ssid5,
+            'compare_psw5': self.compare_psw5,
+            'compare_ssid6': self.compare_ssid6,
+            'compare_psw6': self.compare_psw6,
             'stream_time':self.stream_time,
             'encry':self.start_encrypt,
             'iperf_port' : self.iperf_port,
@@ -1035,15 +1200,17 @@ class robot_wifi(MyFrame):
             text = '5'
         elif checkBox_6g:
             text = '6'
+        first_device = self.test_devices[0]
+        self._load_test_device_context(first_device, text)
         self.first_conn(text)
 
         self.iperf_test_dic['加密方式'] = self.start_encrypt
 
         # 频段配置字典
         band_configs = {
-            '24': {'check': checkBox_24g, 'label': '2.4G', 'psw': self.psw24, 'ssid': self.ssid24},
-            '5': {'check': checkBox_5g, 'label': '5G', 'psw': self.psw5, 'ssid': self.ssid5},
-            '6': {'check': checkBox_6g, 'label': '6G', 'psw': self.psw6, 'ssid': self.ssid6}
+            '24': {'check': checkBox_24g, 'label': '2.4G'},
+            '5': {'check': checkBox_5g, 'label': '5G'},
+            '6': {'check': checkBox_6g, 'label': '6G'}
         }
 
 
@@ -1053,10 +1220,8 @@ class robot_wifi(MyFrame):
             while not self.stop_tag:
                 for band, config in band_configs.items():
                     if config['check']:
-                        self.iperf_test_dic['频段'] = config['label']
-                        self.ping_test_dic['频段'] = config['label']
-                        self.han.data_d[f'psw{band}'] = config['psw']
-                        self.han.data_d[f'ssid{band}'] = config['ssid']
+                        self._set_band_runtime_config(band, config)
+                        self._load_test_device_context(self.test_devices[0], band)
                         try:
                             self.first_conn(band)
                         except:
@@ -1114,10 +1279,8 @@ class robot_wifi(MyFrame):
 
             for band, config in band_configs.items():
                 if config['check']:
-                    self.iperf_test_dic['频段'] = config['label']
-                    self.ping_test_dic['频段'] = config['label']
-                    self.han.data_d[f'psw{band}'] = config['psw']
-                    self.han.data_d[f'ssid{band}'] = config['ssid']
+                    self._set_band_runtime_config(band, config)
+                    self._load_test_device_context(self.test_devices[0], band)
                     try:
                         self.first_conn(band)
                     except:
@@ -1343,6 +1506,14 @@ class robot_wifi(MyFrame):
         self.infinite_loop = self.checkBox_infinite_loop.IsChecked()
 
         self.iperf_test_num = int(self.text_iperf_test_num.GetValue())
+        self.compare_onu_ip = self.text_compare_onu_ip.GetValue().strip()
+        self.compare_test_enable = self.checkBox_compare_test_enable.IsChecked()
+        self.compare_ssid24 = self.text_compare_ssid24.GetValue()
+        self.compare_psw24 = self.text_compare_psw24.GetValue()
+        self.compare_ssid5 = self.text_compare_ssid5.GetValue()
+        self.compare_psw5 = self.text_compare_psw5.GetValue()
+        self.compare_ssid6 = self.text_compare_ssid6.GetValue()
+        self.compare_psw6 = self.text_compare_psw6.GetValue()
         init_txt_d = {
             'ssid24': self.ssid24,
             'psw24': self.psw24,
@@ -1351,6 +1522,14 @@ class robot_wifi(MyFrame):
             'ssid6': self.ssid6,
             'psw6': self.psw6,
             'onu_ip': self.onu_ip,
+            'compare_test_enable': ['1' if self.checkBox_compare_test_enable.IsChecked() else '0'][0],
+            'compare_onu_ip': self.compare_onu_ip,
+            'compare_ssid24': self.compare_ssid24,
+            'compare_psw24': self.compare_psw24,
+            'compare_ssid5': self.compare_ssid5,
+            'compare_psw5': self.compare_psw5,
+            'compare_ssid6': self.compare_ssid6,
+            'compare_psw6': self.compare_psw6,
             'stream_time': self.stream_time,
             'encry': self.start_encrypt,
             'iperf_port': self.iperf_port,
@@ -1860,10 +2039,13 @@ class robot_wifi(MyFrame):
         if self.stop_tag:
             return
         print2(f'开始{text}G wifi测试')
-        self.ssid = eval(f"self.ssid{text}")
-        self.ssid_text = f'ssid{text}'
-        self.psw = eval(f"self.psw{text}")
-        self.psw_text = f'psw{text}'
+        if getattr(self, 'current_device', None):
+            self._load_test_device_context(self.current_device, text)
+        else:
+            self.ssid = eval(f"self.ssid{text}")
+            self.ssid_text = f'ssid{text}'
+            self.psw = eval(f"self.psw{text}")
+            self.psw_text = f'psw{text}'
         self.text_wifi.SetValue(self.ssid)
         # self.text_channelWidth.SetValue(self.iperf_test_dic['频宽(MHz)'])
         # self.text_channelNumber.SetValue(self.iperf_test_dic['信道'])
@@ -1910,6 +2092,7 @@ class robot_wifi(MyFrame):
         def robot_wifi_test(l1, str1, num=3):
             poi_dics = self.robot.get_poi_by_names(l1)
             ping_keys = ['发送包数','接收包数','丢包率%','最小延迟(ms)','最大延迟(ms)','平均延迟(ms)']
+            active_devices = self._get_active_test_devices()
             for d in poi_dics:
                 if self.stop_tag:
                     return
@@ -1928,34 +2111,13 @@ class robot_wifi(MyFrame):
                             break
 
                 check_pc_battery()
-                self.iperf_test_dic['平均WIFI发送(下载)(Mbps)'] = ''
-                self.iperf_test_dic['平均WIFI接收(上传)(Mbps)'] = ''
-                self.iperf_test_dic['最大WIFI发送(下载)(Mbps)'] = ''
-                self.iperf_test_dic['最大WIFI接收(上传)(Mbps)'] = ''
-                self.iperf_test_dic['天线方案'] = ''
-                self.iperf_test_dic['是否Auto'] = ''
-                self.iperf_test_dic['最优固定TX方案'] = ''
-                self.iperf_test_dic['最优固定RX方案'] = ''
-                self.iperf_test_dic['auto初始是否最优TX'] = ''
-                self.iperf_test_dic['auto初始是否最优RX'] = ''
-                self.iperf_test_dic['auto回切是否最优TX'] = ''
-                self.iperf_test_dic['auto回切是否最优RX'] = ''
-
                 if self.is_ping:
                     for k in ping_keys:
                         self.ping_test_dic[k] = ''
-
-                self.send_liu_list = []
-                self.recept_liu_list = []
-                self.stage_stats = {
-                    '原始': {'send': [], 'recv': []},
-                    '改参后': {'send': [], 'recv': []},
+                device_runtime_states = {
+                    device_cfg['label']: self._create_device_runtime_state()
+                    for device_cfg in active_devices
                 }
-                self.point_scheme_records = []
-                self.current_antenna_scheme = ''
-                self.current_is_auto_scheme = ''
-
-                self.liu_test_d = {'average_send': [], 'average_recept': [], 'max_send': [], 'max_recept': []}
 
                 display_name = d['metadata']['display_name']
                 self.text_poi.SetValue(display_name)
@@ -1986,10 +2148,16 @@ class robot_wifi(MyFrame):
                         print2("报错，停止分段ping并获取结果...")
                         ping_obj2.stop_and_get_result()
 
-                    self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = '机器人移动失败'
-                    self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = '机器人移动失败'
                     if self.is_iperf:
-                        self._write_xls()
+                        for device_cfg in active_devices:
+                            runtime_state = device_runtime_states[device_cfg['label']]
+                            self._load_test_device_context(device_cfg, text)
+                            self._restore_device_runtime_state(runtime_state)
+                            self.iperf_test_dic['次数'] = 1
+                            self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = '机器人移动失败'
+                            self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = '机器人移动失败'
+                            self._write_xls()
+                            self._save_device_runtime_state(runtime_state)
                     if self.is_ping:
                         self._write_ping_xls()
                 else:
@@ -1998,72 +2166,86 @@ class robot_wifi(MyFrame):
 
                     if self.stop_tag:
                         return
-                    print2(f'已到达位置{display_name}，5秒后开始获取网卡协商速率')
+                    print2(f'已到达位置{display_name}，5秒后开始测试')
                     self.sleep1(5)
-                    self.get_nic_max_speed()
-
-                        # print2('开始打流测试')
                     for i in range(1, num + 1):
-                        rs = self.han.get_wifi_power(self.ssid)
-                        if rs[0]:
-                            self.iperf_test_dic['WIFI功率'] = rs[1]
-                            # self.iperf_test_dic['WIFI MAC'] = rs[3]
-                            # self.ping_test_dic['WIFI MAC'] = rs[3]
-                            self.text_wireless_power.SetValue(str(rs[1]))
-                        else:
-                            self.iperf_test_dic['WIFI功率'] = '获取功率失败'
-                            self.text_wireless_power.SetValue('fail')
-                        self.last_num_liu = [True if i == num else False]
-                        self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = ''
-                        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = ''
-                        print2(f'{display_name}第{i}次打流开始')
                         self.text_liu_num.SetValue(str(i))
-                        self.iperf_test_dic['次数'] = i
-                        # ============== 添加ping测试到每个打流周期 ==============
-                        if self.is_ping:
-                            self.ping_test_dic['打流次数'] = i
-                            self.ping_test_dic['频段'] = self.iperf_test_dic['频段']
-                            self.ping_test_dic['ping开始时间'] = time.strftime('%H:%M:%S')
-                            self.ping_test_dic['ping结束时间'] = ''
-                            self.ping_test_dic['写入时间'] = ''
-                        cur_wifi = self.conn_check_wifi(display_name)
-                        if cur_wifi != self.ssid:
-                            if self.is_iperf:
-                                self._conn_wifi_fail()
+                        for device_cfg in active_devices:
+                            runtime_state = device_runtime_states[device_cfg['label']]
+                            self._load_test_device_context(device_cfg, text)
+                            self._restore_device_runtime_state(runtime_state)
+                            self.last_num_liu = [True if i == num else False]
+                            self.iperf_test_dic['平均WIFI发送(下载)(Mbps)'] = ''
+                            self.iperf_test_dic['平均WIFI接收(上传)(Mbps)'] = ''
+                            self.iperf_test_dic['最大WIFI发送(下载)(Mbps)'] = ''
+                            self.iperf_test_dic['最大WIFI接收(上传)(Mbps)'] = ''
+                            self.iperf_test_dic['天线方案'] = ''
+                            self.iperf_test_dic['是否Auto'] = ''
+                            self.iperf_test_dic['最优固定TX方案'] = ''
+                            self.iperf_test_dic['最优固定RX方案'] = ''
+                            self.iperf_test_dic['auto初始是否最优TX'] = ''
+                            self.iperf_test_dic['auto初始是否最优RX'] = ''
+                            self.iperf_test_dic['auto回切是否最优TX'] = ''
+                            self.iperf_test_dic['auto回切是否最优RX'] = ''
+                            self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = ''
+                            self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = ''
+                            self.iperf_test_dic['次数'] = i
                             if self.is_ping:
-                                self.ping_test_dic.update({
-                                    '发送包数': 'WiFi连接失败',
-                                    '接收包数': 'WiFi连接失败',
-                                    '丢包率%': 'WiFi连接失败',
-                                    '最小延迟(ms)': 'WiFi连接失败',
-                                    '最大延迟(ms)': 'WiFi连接失败',
-                                    '平均延迟(ms)': 'WiFi连接失败'
-                                })
-                                self._write_ping_xls()
-                        else:
-                            print2('开始robot_wifi_test')
-                            mac = self.han.wi.get_wifi_mac()
-                            self.iperf_test_dic['WIFI MAC'] = mac
-                            self.ping_test_dic['WIFI MAC'] = mac
+                                self.ping_test_dic['打流次数'] = i
+                                self.ping_test_dic['频段'] = self.iperf_test_dic['频段']
+                                self.ping_test_dic['ping开始时间'] = time.strftime('%H:%M:%S')
+                                self.ping_test_dic['ping结束时间'] = ''
+                                self.ping_test_dic['写入时间'] = ''
+                            print2(f'{display_name}第{i}次打流开始，当前{device_cfg["name"]}({self.onu_ip})')
                             try:
+                                cur_wifi = self.conn_check_wifi(display_name)
+                                if cur_wifi != self.ssid:
+                                    if self.is_iperf:
+                                        self._conn_wifi_fail()
+                                    if self.is_ping:
+                                        self.ping_test_dic.update({
+                                            '发送包数': 'WiFi连接失败',
+                                            '接收包数': 'WiFi连接失败',
+                                            '丢包率%': 'WiFi连接失败',
+                                            '最小延迟(ms)': 'WiFi连接失败',
+                                            '最大延迟(ms)': 'WiFi连接失败',
+                                            '平均延迟(ms)': 'WiFi连接失败'
+                                        })
+                                        self._write_ping_xls()
+                                    continue
+                                speed_ok = self.get_nic_max_speed()
+                                rs = self.han.get_wifi_power(self.ssid)
+                                if rs[0]:
+                                    self.iperf_test_dic['WIFI功率'] = rs[1]
+                                    self.text_wireless_power.SetValue(str(rs[1]))
+                                else:
+                                    self.iperf_test_dic['WIFI功率'] = '获取功率失败'
+                                    self.text_wireless_power.SetValue('fail')
+                                if not speed_ok:
+                                    raise RuntimeError('获取网卡协商速率失败')
+                                mac = self.han.wi.get_wifi_mac()
+                                self.iperf_test_dic['WIFI MAC'] = mac
+                                self.ping_test_dic['WIFI MAC'] = mac
                                 self._execute_point_cycle_with_optional_telnet(i, display_name)
                             except Exception as e:
                                 if self.is_iperf:
+                                    error_text = e.args[0] if e.args else str(e)
                                     if self.iperf_test_dic['WIFI接收(上传)(Mbps)'] == '':
-                                        self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'{e.args[0]}失败'
+                                        self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'{error_text}失败'
                                     if self.iperf_test_dic['WIFI发送(下载)(Mbps)'] == '':
-                                        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'{e.args[0]}失败'
+                                        self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'{error_text}失败'
                                     self._write_xls()
                                 elif self.is_ping:
                                     self.iperf_test_dic['发送包数'] = f'失败{e}'
                                     self._write_ping_xls()
-                        if self.is_iperf:
-                            print2(f'{display_name}第{i}次打流结束')
+                            finally:
+                                self._save_device_runtime_state(runtime_state)
+                            if self.is_iperf:
+                                print2(f'{display_name}第{i}次打流结束，当前{device_cfg["name"]}')
+                            if self.is_iperf:
+                                if '失败' in self.iperf_test_dic['WIFI接收(上传)(Mbps)'] or '失败' in self.iperf_test_dic['WIFI发送(下载)(Mbps)']:
+                                    print2(f'{display_name}第{i}次{device_cfg["name"]}打流失败，继续下一设备或下一次测试')
                         print2(f'{display_name}第{i}次测试结束')
-                        if self.is_iperf:
-                            if '失败' in self.iperf_test_dic['WIFI接收(上传)(Mbps)'] or '失败' in self.iperf_test_dic['WIFI发送(下载)(Mbps)']:
-                                print2(f'{display_name}第{i}次打流失败，不再在该测试点继续测试')
-                                break
 
 
 
