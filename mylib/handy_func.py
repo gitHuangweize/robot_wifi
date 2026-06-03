@@ -208,7 +208,12 @@ class handy_func():
 
     def get_wifi_conn_status(self, key, *args, **kwargs):
         # ssid = self.data_d['ssid24'] if key == 'ssid24' else self.data_d['ssid5']
-        return self.wi.get_wifi_conn_status(self.data_d[key])
+        timeout = kwargs.get('timeout')
+        if args:
+            timeout = args[0]
+        if timeout is None:
+            return self.wi.get_wifi_conn_status(self.data_d[key])
+        return self.wi.get_wifi_conn_status(self.data_d[key], timeout=timeout)
 
     def get_sameSeg_ip(self, ip, *args, **kwargs):
         return self.reg.get_sameSeg_ip(ip)  # 返回服务端连接onu的lan口ip

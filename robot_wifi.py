@@ -1202,7 +1202,8 @@ class robot_wifi(MyFrame):
             text = '6'
         first_device = self.test_devices[0]
         self._load_test_device_context(first_device, text)
-        self.first_conn(text)
+        if not self.first_conn(text):
+            return
 
         self.iperf_test_dic['加密方式'] = self.start_encrypt
 
@@ -1222,10 +1223,9 @@ class robot_wifi(MyFrame):
                     if config['check']:
                         self._set_band_runtime_config(band, config)
                         self._load_test_device_context(self.test_devices[0], band)
-                        try:
-                            self.first_conn(band)
-                        except:
-                            print2(f'切频段连接失败{traceback.format_exc()}')
+                        if not self.first_conn(band):
+                            print2(f'切频段连接失败，跳过{band}G当前轮测试')
+                            continue
                         conn_tag = False
                         cur_conn_wifi_name = self.han.wi.get_wifi_conn_name()
                         if cur_conn_wifi_name and cur_conn_wifi_name != self.ssid:
@@ -1281,10 +1281,9 @@ class robot_wifi(MyFrame):
                 if config['check']:
                     self._set_band_runtime_config(band, config)
                     self._load_test_device_context(self.test_devices[0], band)
-                    try:
-                        self.first_conn(band)
-                    except:
-                        print2(f'切频段连接失败{traceback.format_exc()}')
+                    if not self.first_conn(band):
+                        print2(f'切频段连接失败，跳过{band}G当前轮测试')
+                        continue
 
                     conn_tag = False
                     cur_conn_wifi_name = self.han.wi.get_wifi_conn_name()
@@ -2023,14 +2022,21 @@ class robot_wifi(MyFrame):
         else:
             return cur_conn_wifi_name
 
+    def _get_wifi_connect_timeout(self):
+        return 180
+
+    def _get_wifi_status_wait_timeout(self):
+        return 45
+
     def conn_check_wifi(self, display_name):
         rs = self.check_cur_wifi_name()
         if rs:
             return rs
-        if self._conn_wifi_more(self.ssid_text, self.start_encrypt, timeout=120):
+        connect_timeout = self._get_wifi_connect_timeout()
+        if self._conn_wifi_more(self.ssid_text, self.start_encrypt, timeout=connect_timeout):
             print2(f'在{display_name}位置，连接wifi {self.ssid}成功')
         else:
-            t = f'在{display_name}位置连接wifi失败(120s)，ssid: {self.ssid}'
+            t = f'在{display_name}位置连接wifi失败({connect_timeout}s)，ssid: {self.ssid}'
             print2(t)
         return self.check_cur_wifi_name()
 
@@ -2055,23 +2061,25 @@ class robot_wifi(MyFrame):
             self.han.data_d[self.psw_text] = None
         else:
             self.han.data_d[self.psw_text] = self.psw
+        connect_timeout = self._get_wifi_connect_timeout()
         cur_conn_wifi_name = self.han.wi.get_wifi_conn_name()
-        if cur_conn_wifi_name and cur_conn_wifi_name != self.ssid:
-            self.han.delete_wifi_profile(cur_conn_wifi_name)
+        if cur_conn_wifi_name != self.ssid:
+            if cur_conn_wifi_name:
+                self.han.delete_wifi_profile(cur_conn_wifi_name)
             if not self._get_wifi_power():
-                t = '首次查找wifi( %s )超时失败（20s）,停止运行，请检查' % self.ssid
+                t = '首次查找wifi( %s )超时失败（20s）,跳过当前测试，请检查' % self.ssid
                 wx.MessageBox(t)
                 print_txt(t)
-                raise Exception(t)
-            if self._conn_wifi_more(self.ssid_text, self.start_encrypt, timeout=120):
+                return False
+            if self._conn_wifi_more(self.ssid_text, self.start_encrypt, timeout=connect_timeout):
                 print2('连接wifi成功')
                 mac = self.han.wi.get_wifi_mac()
                 self.ping_test_dic['WIFI MAC'] = mac
             else:
-                t = '首次连接wifi失败(120s)，ssid: %s,停止运行，请检查' % self.ssid
+                t = '首次连接wifi失败(%ss)，ssid: %s,跳过当前测试，请检查' % (connect_timeout, self.ssid)
                 wx.MessageBox(t)
                 print_txt(t)
-                raise Exception(t)
+                return False
         elif self.is_ping:
             mac = self.han.wi.get_wifi_mac()
             self.ping_test_dic['WIFI MAC'] = mac
@@ -2080,6 +2088,7 @@ class robot_wifi(MyFrame):
 
         self.han.connect_reg()  # 获取新的信息
         self._get_server_ipeIp()
+        return True
 
     def _start_client(self, text='24'):
         if self.stop_tag:
@@ -3163,7 +3172,9 @@ class robot_wifi(MyFrame):
         s_data = self.han.get_data()
         a = self._get_wifi_power()
         if not a:
+            print2(f'扫描不到SSID {self.ssid}，本轮不发起连接')
             return False
+        status_timeout = self._get_wifi_status_wait_timeout()
         while time.time() - s < timeout:
             self.sleep1(5)
             if self.stop_tag:
@@ -3175,7 +3186,7 @@ class robot_wifi(MyFrame):
                     self.han.connect_wifi(self.ssid, self.psw, encrypt)
                 # rs = self.rem_c.run_server('get_wifi_conn_status', text)
                 if not self.han.conn_rs:
-                    rs = self._rem_c_more1(self.han.get_wifi_conn_status, text, timeout=15)
+                    rs = self._rem_c_more1(self.han.get_wifi_conn_status, text, status_timeout, timeout=status_timeout + 5)
                     print2('120', rs)
                 else:
                     rs=[True,'wpa3 conn success']
@@ -3197,7 +3208,7 @@ class robot_wifi(MyFrame):
                     else:
                         self.han.connect_wifi(self.ssid, self.psw, encrypt)
                     if not self.han.conn_rs:
-                        rs = self._rem_c_more1(self.han.get_wifi_conn_status, text, timeout=15)
+                        rs = self._rem_c_more1(self.han.get_wifi_conn_status, text, status_timeout, timeout=status_timeout + 5)
                         # rs = self.rem_c.run_server('get_wifi_conn_status', text)
                         print2('121', rs)
                     else:
@@ -3210,8 +3221,8 @@ class robot_wifi(MyFrame):
                     print2('RuntimeError get_wifi_conn_status 2')
                 except Exception as e:
                     print2(str(e))
-                print2('连接wifi( %s %s )失败，等待5秒后重新连接，已花费%2.f秒' % (self.ssid,self.psw,
-                                                                                     time.time() - s))
+                print2('连接wifi( %s %s )失败，状态等待%s秒，等待5秒后重新连接，已花费%2.f秒' % (
+                    self.ssid, self.psw, status_timeout, time.time() - s))
                 # tag = True
                 self.sleep1(5)
             except Exception as e:

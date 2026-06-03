@@ -340,7 +340,7 @@ class oper_wifi():
     def disconn_wifi(self):
         self.iface.disconnect()
 
-    def get_wifi_conn_status(self, ssid,timeout=10):
+    def get_wifi_conn_status(self, ssid, timeout=30, interval=2):
         start = time.time()
         if not self.iface:
             return False, 'Connection failed'
@@ -349,8 +349,8 @@ class oper_wifi():
             if self.stop_tag:
                 return False, 'Connection failed'
             a = self.iface.status()
-            time.sleep(2)
-            print2('未连接，等待2秒继续获取连接状态，已花费%2.f秒'%(time.time() - start))
+            time.sleep(interval)
+            print2('未连接，等待%s秒继续获取连接状态，已花费%2.f秒' % (interval, time.time() - start))
         # IFACE_DISCONNECTED = 0
         # IFACE_SCANNING = 1
         # IFACE_INACTIVE = 2
@@ -361,7 +361,7 @@ class oper_wifi():
             print2('检查时间:', time.time() - start)
             return True, 'Connection successful'
         else:
-            print2('%s Connection failed' % ssid)
+            print2('%s Connection failed, timeout=%ss' % (ssid, timeout))
             return False, 'Connection failed'
 
     def get_wifi_conn_name(self):
