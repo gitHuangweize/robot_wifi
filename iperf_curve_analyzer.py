@@ -127,6 +127,28 @@ def read_iperf_payload(file_path):
     return data, metadata
 
 
+def _extract_throughput_mbps(summary, streams):
+    mbits_per_second = summary.get('mbits_per_second')
+    if mbits_per_second is not None:
+        return float(mbits_per_second)
+
+    if streams:
+        stream_mbps_values = [
+            float(stream.get('mbits_per_second'))
+            for stream in streams
+            if stream.get('mbits_per_second') is not None
+        ]
+        if stream_mbps_values:
+            return sum(stream_mbps_values)
+
+    bits_per_second = summary.get('bits_per_second')
+    if bits_per_second is None and streams:
+        bits_per_second = sum((stream.get('bits_per_second') or 0) for stream in streams)
+    if bits_per_second is None:
+        return None
+    return float(bits_per_second) / 1000 / 1000
+
+
 def load_iperf_json(file_path, direction):
     data, metadata = read_iperf_payload(file_path)
 
@@ -147,13 +169,9 @@ def load_iperf_json(file_path, direction):
             else:
                 continue
 
-        bits_per_second = summary.get('bits_per_second')
-        if bits_per_second is None and streams:
-            bits_per_second = sum((stream.get('bits_per_second') or 0) for stream in streams)
-        if bits_per_second is None:
+        throughput_mbps = _extract_throughput_mbps(summary, streams)
+        if throughput_mbps is None:
             continue
-
-        throughput_mbps = bits_per_second / 1000 / 1000
         points.append(
             SamplePoint(
                 start_sec=float(start_sec),

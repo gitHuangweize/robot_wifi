@@ -97,6 +97,16 @@ class myiperf:
             return value * 1000
         return value
 
+    def _convert_rate_to_mbps(self, value, unit):
+        unit = unit.upper()
+        if unit == 'G':
+            return value * 1000
+        if unit == 'M':
+            return value
+        if unit == 'K':
+            return value / 1000
+        return value / 1000 / 1000
+
     def extract_interval_points(self, log_text, sym='SUM'):
         pattern = re.compile(
             r'\[(?P<tag>[^\]]+)\]\s+'
@@ -133,6 +143,7 @@ class myiperf:
                     'start': start_sec,
                     'end': end_sec,
                     'bits_per_second': self._convert_rate_to_bps(rate_value, unit),
+                    'mbits_per_second': self._convert_rate_to_mbps(rate_value, unit),
                 }
             })
         return points
