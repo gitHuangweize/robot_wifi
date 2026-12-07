@@ -12,6 +12,7 @@ __all__ = [
     'TelnetClient',
     'StdlibTelnetClient',
     'MonitorPlotter',
+    'StageMonitorSession',
 ]
 
 
@@ -31,4 +32,7 @@ def __getattr__(name):
     if name == 'MonitorPlotter':
         from . import plotter
         return plotter.MonitorPlotter
+    if name == 'StageMonitorSession':
+        from . import stage_runner
+        return stage_runner.StageMonitorSession
     raise AttributeError(name)

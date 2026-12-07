@@ -243,6 +243,65 @@ class robot_wifi(MyFrame):
         os.makedirs(self.iperf_json_dir, exist_ok=True)
         print2('iperf JSON目录', os.path.abspath(self.iperf_json_dir))
 
+    def _init_monitor_capture(self, report_path, xls_time, mode='point'):
+        self.monitor_dir = ''
+        if not getattr(self, 'is_iperf', False):
+            return
+        self.monitor_dir = os.path.join(report_path, f'monitor_{mode}_{xls_time}')
+        os.makedirs(self.monitor_dir, exist_ok=True)
+        print2('监控采样目录', os.path.abspath(self.monitor_dir))
+
+    def _begin_iperf_monitor(self, direction, try_index=1):
+        if not getattr(self, 'monitor_dir', ''):
+            return None
+        try:
+            from monitor.stage_runner import StageMonitorSession, build_monitor_prefix
+            prefix = build_monitor_prefix([
+                getattr(self, 'current_display_name', '') or 'point',
+                self.iperf_test_dic.get('频段', getattr(self, 'band', '')),
+                direction or 'bidir',
+                f'try{try_index}',
+                getattr(self, 'current_test_stage', '') or 'stage',
+                getattr(self, 'current_device_label', '') or getattr(self, 'onu_ip', ''),
+                time.strftime('%H%M%S'),
+            ])
+            title = (
+                f"{getattr(self, 'current_display_name', '')} "
+                f"{self.iperf_test_dic.get('频段', '')} {direction} try{try_index}"
+            )
+            session = StageMonitorSession(
+                output_dir=self.monitor_dir,
+                prefix=prefix,
+                telnet_cfg=getattr(self, 'telnet_config', None),
+                band=self.iperf_test_dic.get('频段', ''),
+                title=title.strip(),
+            )
+            session.start()
+            print2('监控采样已启动', prefix)
+            return session
+        except Exception:
+            print2('监控采样启动失败', traceback.format_exc())
+            return None
+
+    def _end_iperf_monitor(self, session, log_text=''):
+        if not session:
+            return
+        try:
+            intervals = []
+            if log_text:
+                intervals = self.ipe_c.extract_interval_points(log_text, sym='SUM')
+            result = session.stop(iperf_intervals=intervals)
+            print2('监控采样已结束', result)
+            antenna_events = result.get('antenna_events') or []
+            if antenna_events:
+                print2('天线切换次数', len(antenna_events))
+        except Exception:
+            print2('监控采样结束失败', traceback.format_exc())
+            try:
+                session.stop()
+            except Exception:
+                pass
+
     def _build_iperf_json_path(self, mode, direction, try_index=1, display_name='', stage_name='',
                                cycle_num='', source_side='client', start_name='', end_name='',
                                timestamp=None):
@@ -959,6 +1018,7 @@ class robot_wifi(MyFrame):
             print2('iperf打流日志文件路径', self.iperf_xlsName)
         self.save_iperf_json = self.checkBox_save_iperf_json.IsChecked() and self.is_iperf
         self._init_iperf_json_capture(report_path, xls_time, mode='point')
+        self._init_monitor_capture(report_path, xls_time, mode='point')
 
         self.stream_time = self.text_stream_time.GetValue()
         print2(f'每次打流时间{self.stream_time}秒')
@@ -1611,6 +1671,7 @@ class robot_wifi(MyFrame):
         self.roaming_xlsName = f'{report_path}/roaming_report%s.xls' % xls_time
         print2('漫游测试日志文件路径', self.roaming_xlsName)
         self._init_iperf_json_capture(report_path, xls_time, mode='roaming')
+        self._init_monitor_capture(report_path, xls_time, mode='roaming')
 
         # 设置Excel标题
         roaming_title_l = ['测试项', '起点', '终点', '频段',
@@ -2416,87 +2477,82 @@ class robot_wifi(MyFrame):
     def _iperf_wifi_recept_combined(self, cmd, ping_obj, str1='第一次', try_index=1):
         """执行接收方向iperf测试（同时运行ping）"""
         print2(f'开始{str1}WIFI接收(上传)方向打流')
-
+        monitor = self._begin_iperf_monitor('rx', try_index=try_index)
+        s_rs = ''
         try:
-            self._rem_c_more('iperf_delete_s_process')
-            self._rem_c_more('iperf_run_server', self.iperf_s_ip)
-        except:
-            print2(traceback.format_exc())
-            raise Exception('远程电脑开启iperf服务端失败')
+            try:
+                self._rem_c_more('iperf_delete_s_process')
+                self._rem_c_more('iperf_run_server', self.iperf_s_ip)
+            except:
+                print2(traceback.format_exc())
+                raise Exception('远程电脑开启iperf服务端失败')
 
-        print2('远程电脑已开启iperf服务端')
-
-        self.iperf_c_th = threading.Thread(target=self.ipe_c.run_client, args=(
-            self.iperf_c_ip, self.iperf_s_ip, cmd,))
-        self.iperf_c_th.start()
-
-        print2(f'{str1}正向（WIFI接收(上传)方向）打流中')
-
-        # 等待iperf完成（ping继续运行）
-        self.check_value_stable(self.get_iperf_rs_list, timeout=int(self.stream_time) + 25)
-
-        c_rs = self.ipe_c.get_rs()
-        print2('iperf client:\n', c_rs)
-
-        try:
-            s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
-        except:
-            print2(traceback.format_exc())
-            raise Exception(f'{str1}WIFI接收(上传)方向打流，获取远程电脑iperf服务端打流结果失败')
-
-        print2('iperf server:\n', s_rs)
-        self._save_iperf_json_sidecar(
-            s_rs,
-            sym='SUM',
-            mode='point',
-            direction='rx',
-            try_index=try_index,
-            display_name=getattr(self, 'current_display_name', ''),
-            stage_name=getattr(self, 'current_test_stage', ''),
-            cycle_num=getattr(self, 'current_test_cycle_num', ''),
-            source_side='server',
-        )
-        return s_rs
+            print2('远程电脑已开启iperf服务端')
+            self.iperf_c_th = threading.Thread(target=self.ipe_c.run_client, args=(
+                self.iperf_c_ip, self.iperf_s_ip, cmd,))
+            self.iperf_c_th.start()
+            print2(f'{str1}正向（WIFI接收(上传)方向）打流中')
+            self.check_value_stable(self.get_iperf_rs_list, timeout=int(self.stream_time) + 25)
+            c_rs = self.ipe_c.get_rs()
+            print2('iperf client:\n', c_rs)
+            try:
+                s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
+            except:
+                print2(traceback.format_exc())
+                raise Exception(f'{str1}WIFI接收(上传)方向打流，获取远程电脑iperf服务端打流结果失败')
+            print2('iperf server:\n', s_rs)
+            self._save_iperf_json_sidecar(
+                s_rs,
+                sym='SUM',
+                mode='point',
+                direction='rx',
+                try_index=try_index,
+                display_name=getattr(self, 'current_display_name', ''),
+                stage_name=getattr(self, 'current_test_stage', ''),
+                cycle_num=getattr(self, 'current_test_cycle_num', ''),
+                source_side='server',
+            )
+            return s_rs
+        finally:
+            self._end_iperf_monitor(monitor, s_rs)
 
     def _iperf_wifi_send_combined(self, cmd, ping_obj, str1='第一次', try_index=1):
         """执行发送方向iperf测试（同时运行ping）"""
         print2(f'开始{str1}WIFI发送(下载)方向打流')
-
+        monitor = self._begin_iperf_monitor('tx', try_index=try_index)
+        c_rs = ''
         try:
-            self._rem_c_more('iperf_delete_s_process')
-            self._rem_c_more('iperf_run_server', self.iperf_s_ip)
-        except:
-            print2(traceback.format_exc())
-            raise Exception('远程电脑开启iperf服务端失败')
+            try:
+                self._rem_c_more('iperf_delete_s_process')
+                self._rem_c_more('iperf_run_server', self.iperf_s_ip)
+            except:
+                print2(traceback.format_exc())
+                raise Exception('远程电脑开启iperf服务端失败')
 
-        print2('远程电脑已开启iperf服务端')
-
-        self.iperf_c_th = threading.Thread(target=self.ipe_c.run_client,
-                                           args=(self.iperf_c_ip, self.iperf_s_ip, cmd + ' -R',))
-        self.iperf_c_th.start()
-
-        print2(f'{str1}反向（WIFI发送(下载)方向）打流中')
-
-        # 等待iperf完成（ping继续运行）
-        self.check_value_stable(self.get_iperf_rs_list, timeout=int(self.stream_time) + 25)
-
-        c_rs = self.ipe_c.get_rs()
-        print2('iperf client:\n', c_rs)
-
-        s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
-        print2('iperf server:\n', s_rs)
-        self._save_iperf_json_sidecar(
-            c_rs,
-            sym='SUM',
-            mode='point',
-            direction='tx',
-            try_index=try_index,
-            display_name=getattr(self, 'current_display_name', ''),
-            stage_name=getattr(self, 'current_test_stage', ''),
-            cycle_num=getattr(self, 'current_test_cycle_num', ''),
-            source_side='client',
-        )
-        return c_rs
+            print2('远程电脑已开启iperf服务端')
+            self.iperf_c_th = threading.Thread(target=self.ipe_c.run_client,
+                                               args=(self.iperf_c_ip, self.iperf_s_ip, cmd + ' -R',))
+            self.iperf_c_th.start()
+            print2(f'{str1}反向（WIFI发送(下载)方向）打流中')
+            self.check_value_stable(self.get_iperf_rs_list, timeout=int(self.stream_time) + 25)
+            c_rs = self.ipe_c.get_rs()
+            print2('iperf client:\n', c_rs)
+            s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
+            print2('iperf server:\n', s_rs)
+            self._save_iperf_json_sidecar(
+                c_rs,
+                sym='SUM',
+                mode='point',
+                direction='tx',
+                try_index=try_index,
+                display_name=getattr(self, 'current_display_name', ''),
+                stage_name=getattr(self, 'current_test_stage', ''),
+                cycle_num=getattr(self, 'current_test_cycle_num', ''),
+                source_side='client',
+            )
+            return c_rs
+        finally:
+            self._end_iperf_monitor(monitor, c_rs)
 
     def _execute_ping_only_at_point(self, test_cycle_num, display_name):
         """在测试点执行单独ping测试"""
@@ -3307,74 +3363,80 @@ class robot_wifi(MyFrame):
 
     def _iperf_wifi_recept(self, cmd, str1='第一次', try_index=1):
         print2(f'开始{str1}WIFI接收(上传)方向打流')
+        monitor = self._begin_iperf_monitor('rx', try_index=try_index)
+        s_rs = ''
         try:
-            self._rem_c_more('iperf_delete_s_process')
-            self._rem_c_more('iperf_run_server', self.iperf_s_ip)  # 连接wifi后再开服务器
-        except:
-            print2(traceback.format_exc())
-            raise Exception('远程电脑开启iperf服务端失败')
-        print2('远程电脑已开启iperf服务端')
+            try:
+                self._rem_c_more('iperf_delete_s_process')
+                self._rem_c_more('iperf_run_server', self.iperf_s_ip)  # 连接wifi后再开服务器
+            except:
+                print2(traceback.format_exc())
+                raise Exception('远程电脑开启iperf服务端失败')
+            print2('远程电脑已开启iperf服务端')
 
-        self.iperf_c_th = threading.Thread(target=self.ipe_c.run_client, args=(
-            self.iperf_c_ip, self.iperf_s_ip, cmd,))  # 正向，客户端向服务端打，服务端接收的流量就是WIFI接收(上传)的流量
-        self.iperf_c_th.start()
-        print2(f'{str1}正向（WIFI接收(上传)方向）打流中')
-        # self.sleep1(int(self.stream_time)+10)
-        self.check_value_stable(self.get_iperf_rs_list, timeout=int(self.stream_time) + 25)
-        # self.sleep1(5)
-        c_rs = self.ipe_c.get_rs()
-        print2('iperf client:\n', c_rs)
-        try:
-            s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
-        except:
-            print2(traceback.format_exc())
-            raise Exception(f'{str1}WIFI接收(上传)方向打流，获取远程电脑iperf服务端打流结果失败')
-        print2('iperf server:\n', s_rs)
-        self._save_iperf_json_sidecar(
-            s_rs,
-            sym='SUM',
-            mode='point',
-            direction='rx',
-            try_index=try_index,
-            display_name=getattr(self, 'current_display_name', ''),
-            stage_name=getattr(self, 'current_test_stage', ''),
-            cycle_num=getattr(self, 'current_test_cycle_num', ''),
-            source_side='server',
-        )
-        return s_rs
+            self.iperf_c_th = threading.Thread(target=self.ipe_c.run_client, args=(
+                self.iperf_c_ip, self.iperf_s_ip, cmd,))  # 正向，客户端向服务端打，服务端接收的流量就是WIFI接收(上传)的流量
+            self.iperf_c_th.start()
+            print2(f'{str1}正向（WIFI接收(上传)方向）打流中')
+            self.check_value_stable(self.get_iperf_rs_list, timeout=int(self.stream_time) + 25)
+            c_rs = self.ipe_c.get_rs()
+            print2('iperf client:\n', c_rs)
+            try:
+                s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
+            except:
+                print2(traceback.format_exc())
+                raise Exception(f'{str1}WIFI接收(上传)方向打流，获取远程电脑iperf服务端打流结果失败')
+            print2('iperf server:\n', s_rs)
+            self._save_iperf_json_sidecar(
+                s_rs,
+                sym='SUM',
+                mode='point',
+                direction='rx',
+                try_index=try_index,
+                display_name=getattr(self, 'current_display_name', ''),
+                stage_name=getattr(self, 'current_test_stage', ''),
+                cycle_num=getattr(self, 'current_test_cycle_num', ''),
+                source_side='server',
+            )
+            return s_rs
+        finally:
+            self._end_iperf_monitor(monitor, s_rs)
 
     def _iperf_wifi_send(self, cmd, str1='第一次', try_index=1):
         print2(f'开始{str1}WIFI发送(下载)方向打流')
+        monitor = self._begin_iperf_monitor('tx', try_index=try_index)
+        c_rs = ''
         try:
-            self._rem_c_more('iperf_delete_s_process')
-            self._rem_c_more('iperf_run_server', self.iperf_s_ip)
-        except:
-            print2(traceback.format_exc())
-            raise Exception('远程电脑开启iperf服务端失败')
-        print2('远程电脑已开启iperf服务端')
-        self.iperf_c_th = threading.Thread(target=self.ipe_c.run_client,
-                                           args=(self.iperf_c_ip, self.iperf_s_ip, cmd + ' -R',))
-        self.iperf_c_th.start()
-        print2(f'{str1}反向（WIFI发送(下载)方向）打流中')
-        # self.sleep1(int(self.stream_time)+10)
-        self.check_value_stable(self.get_iperf_rs_list, timeout=int(self.stream_time) + 25)
-        # self.sleep1(5)
-        c_rs = self.ipe_c.get_rs()  # 反向，服务端向客户端打，客户端发送的流量就是WIFI发送(下载)的流量
-        print2('iperf client:\n', c_rs)
-        s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
-        print2('iperf server:\n', s_rs)
-        self._save_iperf_json_sidecar(
-            c_rs,
-            sym='SUM',
-            mode='point',
-            direction='tx',
-            try_index=try_index,
-            display_name=getattr(self, 'current_display_name', ''),
-            stage_name=getattr(self, 'current_test_stage', ''),
-            cycle_num=getattr(self, 'current_test_cycle_num', ''),
-            source_side='client',
-        )
-        return c_rs
+            try:
+                self._rem_c_more('iperf_delete_s_process')
+                self._rem_c_more('iperf_run_server', self.iperf_s_ip)
+            except:
+                print2(traceback.format_exc())
+                raise Exception('远程电脑开启iperf服务端失败')
+            print2('远程电脑已开启iperf服务端')
+            self.iperf_c_th = threading.Thread(target=self.ipe_c.run_client,
+                                               args=(self.iperf_c_ip, self.iperf_s_ip, cmd + ' -R',))
+            self.iperf_c_th.start()
+            print2(f'{str1}反向（WIFI发送(下载)方向）打流中')
+            self.check_value_stable(self.get_iperf_rs_list, timeout=int(self.stream_time) + 25)
+            c_rs = self.ipe_c.get_rs()  # 反向，服务端向客户端打，客户端发送的流量就是WIFI发送(下载)的流量
+            print2('iperf client:\n', c_rs)
+            s_rs = self._rem_c_more('get_iperf_s_rs', timeout=100)
+            print2('iperf server:\n', s_rs)
+            self._save_iperf_json_sidecar(
+                c_rs,
+                sym='SUM',
+                mode='point',
+                direction='tx',
+                try_index=try_index,
+                display_name=getattr(self, 'current_display_name', ''),
+                stage_name=getattr(self, 'current_test_stage', ''),
+                cycle_num=getattr(self, 'current_test_cycle_num', ''),
+                source_side='client',
+            )
+            return c_rs
+        finally:
+            self._end_iperf_monitor(monitor, c_rs)
 
     def _iperf_test_normal(self, text, direction=''):
         cmd = '-t %s ' % self.stream_time + self.iperf_args
