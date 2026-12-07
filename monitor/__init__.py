@@ -11,6 +11,7 @@ __all__ = [
     'TelnetSampler',
     'TelnetClient',
     'StdlibTelnetClient',
+    'MonitorPlotter',
 ]
 
 
@@ -27,4 +28,7 @@ def __getattr__(name):
     if name in ('TelnetClient', 'StdlibTelnetClient'):
         from . import telnet_client
         return getattr(telnet_client, name)
+    if name == 'MonitorPlotter':
+        from . import plotter
+        return plotter.MonitorPlotter
     raise AttributeError(name)

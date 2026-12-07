@@ -8,3 +8,5 @@ iperf_json/
 *.pyc
 tmp_*
 tmp_onu_*/
+
+report/curves/
