@@ -6,14 +6,13 @@ import unittest
 
 from monitor.recorder import MonitorRecorder
 from monitor.telnet_client import TelnetClient
-from monitor.telnet_sampler import (
-    TelnetConfig,
-    TelnetSampler,
+from monitor.telnet_parse import (
     extract_fields,
     hash_output,
     parse_extract_specs,
     summarize_output,
 )
+from monitor.telnet_sampler import TelnetConfig, TelnetSampler
 
 
 class FakeTelnetClient(TelnetClient):
@@ -52,12 +51,19 @@ class TelnetHelperTests(unittest.TestCase):
 
     def test_change_detection_and_events(self):
         client = FakeTelnetClient([
-            'antenna: 1\n#',
-            'antenna: 1\n#',
-            'antenna: 2\n#',
+            'TX ant sel: 65535\nRX ant sel: 65535\nTX packets succ: 1\n',
+            'TX ant sel: 65535\nRX ant sel: 65535\nTX packets succ: 99\n',
+            'TX ant sel: 1\nRX ant sel: 2\nTX packets succ: 100\n',
         ])
-        extractors = parse_extract_specs([r'antenna=antenna:\s*(\d+)'])
-        config = TelnetConfig(host='127.0.0.1', commands=['show wifi antenna'])
+        extractors = parse_extract_specs([
+            r'tx_ant=TX ant sel:\s*(\d+)',
+            r'rx_ant=RX ant sel:\s*(\d+)',
+        ])
+        config = TelnetConfig(
+            host='127.0.0.1',
+            commands=['cat /proc/vap8/sta_info'],
+            change_fields=['tx_ant', 'rx_ant'],
+        )
         sampler = TelnetSampler(config, client=client, extractors=extractors)
 
         first = sampler.run_once()[0]
@@ -65,15 +71,15 @@ class TelnetHelperTests(unittest.TestCase):
         third = sampler.run_once()[0]
 
         self.assertFalse(first.changed)
-        self.assertFalse(second.changed)
+        self.assertFalse(second.changed)  # 仅发包数变化，不记事件
         self.assertTrue(third.changed)
-        self.assertEqual(third.parsed_fields['antenna'], '2')
+        self.assertEqual(third.parsed_fields['tx_ant'], '1')
 
         events = sampler.events()
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]['type'], 'state_change')
-        self.assertIn('antenna: 1', events[0]['before'])
-        self.assertIn('antenna: 2', events[0]['after'])
+        self.assertEqual(events[0]['changed_fields']['tx_ant']['before'], '65535')
+        self.assertEqual(events[0]['changed_fields']['tx_ant']['after'], '1')
         sampler.stop()
         self.assertTrue(client.closed)
 

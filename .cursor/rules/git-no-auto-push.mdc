@@ -1,0 +1,11 @@
+---
+description: 默认不自动 push 远程，除非用户明确要求
+alwaysApply: true
+---
+
+# Git 推送约定
+
+- 完成功能后可以按用户要求做本地 `git commit`。
+- **不要默认执行 `git push`**。
+- 只有用户明确说「推送 / push / 同步到远程」时才 push。
+- 即使用户给了包含 `git push` 的完整操作清单，若后续又补充「不用每次都 push」，以该补充为准。

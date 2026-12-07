@@ -6,4 +6,5 @@ mylib/report/log/*.txt
 iperf_json/
 .venv/
 *.pyc
-tmp_telnet_out*
+tmp_*
+tmp_onu_*/

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -15,6 +14,13 @@ from datetime import datetime
 from typing import Callable, Dict, List, Optional
 
 from .telnet_client import StdlibTelnetClient, TelnetClient
+from .telnet_parse import (
+    extract_fields,
+    fields_changed,
+    hash_output,
+    parse_extract_specs,
+    summarize_output,
+)
 
 
 @dataclass
@@ -28,6 +34,8 @@ class TelnetConfig:
     interval: float = 3.0
     timeout: float = 10.0
     strict: bool = False
+    # 非空时只按这些提取字段判断变化（用于天线切换）；空则回退全文 hash
+    change_fields: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -48,40 +56,6 @@ class TelnetSample:
         return row
 
 
-def hash_output(text):
-    return hashlib.sha256((text or '').encode('utf-8', errors='ignore')).hexdigest()
-
-
-def parse_extract_specs(specs):
-    """解析 --extract name=pattern 列表为 {name: compiled_re}。"""
-    extractors = {}
-    for spec in specs or []:
-        if '=' not in spec:
-            raise ValueError(f'无效 --extract 参数: {spec}')
-        name, pattern = spec.split('=', 1)
-        name = name.strip()
-        if not name or not pattern:
-            raise ValueError(f'无效 --extract 参数: {spec}')
-        extractors[name] = re.compile(pattern)
-    return extractors
-
-
-def extract_fields(output, extractors):
-    parsed = {}
-    for name, pattern in (extractors or {}).items():
-        match = pattern.search(output or '')
-        if match:
-            parsed[name] = match.group(1) if match.lastindex else match.group(0)
-    return parsed
-
-
-def summarize_output(text, max_len=200):
-    text = (text or '').strip().replace('\r\n', '\n')
-    if len(text) <= max_len:
-        return text
-    return text[: max_len - 3] + '...'
-
-
 class TelnetSampler:
     """每个测试阶段维持一条 telnet 连接，串行执行查询命令。"""
 
@@ -100,6 +74,7 @@ class TelnetSampler:
         self._events: List[dict] = []
         self._last_hash: Dict[str, str] = {}
         self._last_output: Dict[str, str] = {}
+        self._last_fields: Dict[str, Dict[str, str]] = {}
         self._connected = False
 
     def connect(self):
@@ -134,27 +109,45 @@ class TelnetSampler:
         if not self._connected:
             self.connect()
 
+    def _detect_changed(self, command, output_hash, parsed):
+        keys = list(self.config.change_fields or [])
+        previous_fields = self._last_fields.get(command)
+        if keys:
+            return fields_changed(previous_fields, parsed, keys), previous_fields
+        previous_hash = self._last_hash.get(command)
+        changed = previous_hash is not None and previous_hash != output_hash
+        return changed, previous_fields
+
     def _build_sample(self, command, output, error=''):
         now = time.time()
         output_hash = hash_output(output)
+        parsed = extract_fields(output, self.extractors)
         previous_hash = self._last_hash.get(command)
-        changed = previous_hash is not None and previous_hash != output_hash
+        previous_output = self._last_output.get(command, '')
+        changed, previous_fields = self._detect_changed(command, output_hash, parsed)
         sample = TelnetSample(
             timestamp=datetime.fromtimestamp(now).isoformat(timespec='milliseconds'),
             command=command, output=output, output_hash=output_hash,
-            changed=changed, parsed_fields=extract_fields(output, self.extractors),
-            epoch=now, error=error,
+            changed=changed, parsed_fields=parsed, epoch=now, error=error,
         )
-        if previous_hash is None or changed:
-            self._last_hash[command] = output_hash
-            self._last_output[command] = output
-        return sample, previous_hash
+        self._last_hash[command] = output_hash
+        self._last_output[command] = output
+        self._last_fields[command] = dict(parsed)
+        return sample, previous_hash, previous_output, previous_fields
 
-    def _emit_change_event(self, sample, previous_hash, previous_output):
+    def _emit_change_event(self, sample, previous_hash, previous_output, previous_fields):
+        keys = list(self.config.change_fields or [])
+        changed_fields = {}
+        for key in keys or sample.parsed_fields.keys():
+            before = (previous_fields or {}).get(key, '')
+            after = sample.parsed_fields.get(key, '')
+            if before != after:
+                changed_fields[key] = {'before': before, 'after': after}
         event = {
             'type': 'state_change', 'timestamp': sample.timestamp,
             'command': sample.command, 'output_hash': sample.output_hash,
             'previous_hash': previous_hash, 'parsed_fields': sample.parsed_fields,
+            'changed_fields': changed_fields,
             'before': summarize_output(previous_output),
             'after': summarize_output(sample.output),
         }
@@ -186,14 +179,17 @@ class TelnetSampler:
             try:
                 with self._lock:
                     output = self.client.run_command(command, timeout=self.config.timeout)
-                previous_output = self._last_output.get(command, '')
-                sample, previous_hash = self._build_sample(command, output)
+                sample, previous_hash, previous_output, previous_fields = (
+                    self._build_sample(command, output)
+                )
                 if sample.changed:
-                    self._emit_change_event(sample, previous_hash, previous_output)
+                    self._emit_change_event(
+                        sample, previous_hash, previous_output, previous_fields,
+                    )
                 self._store_sample(sample)
                 round_samples.append(sample)
             except Exception as err:
-                sample, _ = self._build_sample(command, '', error=str(err))
+                sample, _, _, _ = self._build_sample(command, '', error=str(err))
                 self._store_sample(sample)
                 round_samples.append(sample)
                 self._handle_error(err)
@@ -243,6 +239,7 @@ def _run_cli(args):
         password=args.password, prompt=args.prompt,
         commands=list(args.cmd or []), interval=args.interval,
         timeout=args.timeout, strict=args.strict,
+        change_fields=list(args.change_field or []),
     )
     recorder = None
     if args.csv:
@@ -250,22 +247,17 @@ def _run_cli(args):
         prefix = os.path.splitext(os.path.basename(args.csv))[0]
         recorder = MonitorRecorder(out_dir, prefix)
         recorder.telnet_csv_path = args.csv
-
     sampler = TelnetSampler(
         config, recorder=recorder, extractors=parse_extract_specs(args.extract),
     )
     try:
-        if args.duration <= 0:
-            rows = sampler.run_once()
-        else:
-            sampler.start()
-            time.sleep(args.duration)
-            rows = sampler.samples()
+        rows = sampler.run_once() if args.duration <= 0 else (
+            sampler.start() or time.sleep(args.duration) or sampler.samples()
+        )
     finally:
         sampler.stop()
         if recorder:
             recorder.close()
-
     print(json.dumps([asdict(s) for s in rows], ensure_ascii=False, indent=2))
     if recorder:
         print(f'CSV: {recorder.telnet_csv_path}')
@@ -286,6 +278,8 @@ def main():
     p.add_argument('--timeout', type=float, default=10.0)
     p.add_argument('--csv', default='')
     p.add_argument('--extract', action='append', default=[], help='name=regex')
+    p.add_argument('--change-field', action='append', default=[],
+                   help='仅这些字段变化时记 state_change，如 tx_ant')
     p.add_argument('--strict', action='store_true')
     return _run_cli(p.parse_args())
 

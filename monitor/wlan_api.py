@@ -56,6 +56,37 @@ class WlanApiError(RuntimeError):
     pass
 
 
+def normalize_rssi_raw(raw):
+    """把 WlanQueryInterface(RSSI) 原始 LONG 归一成近似 dBm。
+
+    依据：
+    - NDIS OID_802_11_RSSI：官方写明单位 dBm，常见范围约 -10~-200
+      https://learn.microsoft.com/en-us/previous-versions/windows/hardware/network/ff560022(v=vs.85)
+    - WLAN API 只声明类型为 LONG，未保证所有驱动都返回 dBm
+    - 实测/社区：Broadcom 常直接给负 dBm；Cisco/部分 Intel 给 0~100 指数；
+      部分 Realtek 给 0~255。IEEE 802.11 的 RSSI 本就是厂商自定义相对指数。
+
+    返回 (rssi_dbm|None, source, note)
+    """
+    if raw is None:
+        return None, '', 'empty'
+    value = int(raw)
+    # 已是 dBm（合规驱动）
+    if -200 <= value <= -1:
+        return float(value), 'wlanapi_dbm', 'NDIS dBm range'
+    # 0 通常表示未关联或无效
+    if value == 0:
+        return None, '', 'zero'
+    # 常见 0~100 指数（Cisco/部分 Intel）：经验换算 dBm ≈ raw - 95
+    if 1 <= value <= 100:
+        return float(value - 95), 'wlanapi_index_0_100', 'vendor index -> raw-95'
+    # 常见 0~255 读度：先按有符号字节再偏置（社区对 Realtek 的观察）
+    if 101 <= value <= 255:
+        signed = value if value < 128 else value - 256
+        return float(signed - 50), 'wlanapi_u8_signed', 'u8/signed-byte heuristic'
+    return None, '', f'out_of_range:{value}'
+
+
 class WlanApiRssiProvider:
     """进程内查询当前无线连接的 RSSI（dBm）。"""
 
@@ -184,15 +215,23 @@ class WlanApiRssiProvider:
             return {}
         self._selected_description = info['description']
         try:
-            rssi = self._query_rssi(info['guid'])
+            raw = self._query_rssi(info['guid'])
         except WlanApiError:
             return {}
-        # 0 通常表示未关联或驱动未上报，避免覆盖 netsh 的估算值。
-        if rssi == 0 or rssi < -120:
-            return {}
+        rssi_dbm, source, note = normalize_rssi_raw(raw)
+        if rssi_dbm is None:
+            return {
+                'rssi_dbm': None,
+                'rssi_source': '',
+                'raw_rssi': raw,
+                'note': note,
+                'interface': self._selected_description,
+            }
         return {
-            'rssi_dbm': float(rssi),
-            'rssi_source': 'wlanapi',
+            'rssi_dbm': rssi_dbm,
+            'rssi_source': source,
+            'raw_rssi': raw,
+            'note': note,
             'interface': self._selected_description,
         }
 
