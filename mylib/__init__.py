@@ -28,7 +28,6 @@ from oper_wifi import oper_wifi
 from remote_client import remote_client
 from remote_server import remote_server
 from tcp_remote.report_excel import *
-# from webRun_onu import webRun_onu
 from handy_func import handy_func
 from oper_robot import oper_robot
 from oper_telnet import oper_telnet

@@ -23,7 +23,6 @@ ping_title_l = ['测试内容','机器人位置', '打流次数', '频段','WIFI
                '平均延迟(ms)', '写入时间']
 
 xml_name = 'Tools\\wpa3.xml'
-driver_path = 'Tools\\chromedriver.exe'
 args_path = 'args.txt'
 pois_txt = 'Tools\\pois.txt'
 init_txt = 'Tools\\init.txt'
@@ -62,7 +61,6 @@ class robot_wifi(MyFrame):
         self.roaming_title_d = {}
 
         self.refresh_nic_client()
-        # self.web = webRun_onu()
         self.oldstdout = sys.stdout
         self.rem_c = remote_client()
         self.rem_s = remote_server()
@@ -3559,9 +3557,6 @@ class robot_wifi(MyFrame):
         if not event:
             if 'connect_server_thread' in dir(self):
                 self._ignore_error(stop_thread, self.connect_server_thread)
-        # self.web.close_all_driver()
-        # if self.web.check_driver():
-        #     self._ignore_error(self.web.driver_quit)
         if event:
             print2('客户端已终止运行\n')
 
@@ -3614,9 +3609,6 @@ class robot_wifi(MyFrame):
 
     def nic_name_client(self, event):
         event.Skip()
-
-    def close_all_driver(self, event):
-        os.system('taskkill /f /t /im chromedriver.exe')
 
     def clear_log_client(self, event):
         self.text_log_client.SetValue('')

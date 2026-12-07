@@ -21,10 +21,6 @@ def get_battery_info_psutil():
 
 import requests
 import json
-from flask import Flask
-
-# http://flask.pocoo.org/docs/0.12/api/#flask.Flask
-app = Flask(__name__)
 
 def send_ding_msg_deco(func):
     def wrapper(*args, **kwargs):

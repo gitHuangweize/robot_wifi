@@ -17,7 +17,6 @@
       - Tools/pois.txt
       - Tools/wpa3.xml
       - Tools/iperf3.exe
-      - Tools/chromedriver.exe
       - Tools/cygcrypto-3.dll
       - Tools/cygwin1.dll
       - Tools/cygz.dll
