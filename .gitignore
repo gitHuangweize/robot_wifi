@@ -4,3 +4,6 @@ Tools/
 .idea/
 mylib/report/log/*.txt
 iperf_json/
+.venv/
+*.pyc
+tmp_telnet_out*

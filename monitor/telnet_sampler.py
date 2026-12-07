@@ -1,0 +1,294 @@
+# coding=utf-8
+"""测速阶段内的 telnet 状态采样与变化检测。"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from typing import Callable, Dict, List, Optional
+
+from .telnet_client import StdlibTelnetClient, TelnetClient
+
+
+@dataclass
+class TelnetConfig:
+    host: str
+    port: int = 23
+    username: str = ''
+    password: str = ''
+    prompt: str = '#'
+    commands: List[str] = field(default_factory=list)
+    interval: float = 3.0
+    timeout: float = 10.0
+    strict: bool = False
+
+
+@dataclass
+class TelnetSample:
+    timestamp: str
+    command: str
+    output: str
+    output_hash: str
+    changed: bool
+    parsed_fields: Dict[str, str] = field(default_factory=dict)
+    epoch: float = 0.0
+    error: str = ''
+
+    def to_row(self):
+        row = asdict(self)
+        row['parsed_fields'] = json.dumps(self.parsed_fields, ensure_ascii=False)
+        row['changed'] = '1' if self.changed else '0'
+        return row
+
+
+def hash_output(text):
+    return hashlib.sha256((text or '').encode('utf-8', errors='ignore')).hexdigest()
+
+
+def parse_extract_specs(specs):
+    """解析 --extract name=pattern 列表为 {name: compiled_re}。"""
+    extractors = {}
+    for spec in specs or []:
+        if '=' not in spec:
+            raise ValueError(f'无效 --extract 参数: {spec}')
+        name, pattern = spec.split('=', 1)
+        name = name.strip()
+        if not name or not pattern:
+            raise ValueError(f'无效 --extract 参数: {spec}')
+        extractors[name] = re.compile(pattern)
+    return extractors
+
+
+def extract_fields(output, extractors):
+    parsed = {}
+    for name, pattern in (extractors or {}).items():
+        match = pattern.search(output or '')
+        if match:
+            parsed[name] = match.group(1) if match.lastindex else match.group(0)
+    return parsed
+
+
+def summarize_output(text, max_len=200):
+    text = (text or '').strip().replace('\r\n', '\n')
+    if len(text) <= max_len:
+        return text
+    return text[: max_len - 3] + '...'
+
+
+class TelnetSampler:
+    """每个测试阶段维持一条 telnet 连接，串行执行查询命令。"""
+
+    def __init__(self, config: TelnetConfig, client: Optional[TelnetClient] = None,
+                 recorder=None, extractors: Optional[Dict[str, re.Pattern]] = None,
+                 on_warning: Optional[Callable[[str], None]] = None):
+        self.config = config
+        self.client = client or StdlibTelnetClient()
+        self.recorder = recorder
+        self.extractors = extractors or {}
+        self.on_warning = on_warning or (lambda msg: print(msg))
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = None
+        self._samples: List[TelnetSample] = []
+        self._events: List[dict] = []
+        self._last_hash: Dict[str, str] = {}
+        self._last_output: Dict[str, str] = {}
+        self._connected = False
+
+    def connect(self):
+        cfg = self.config
+        self.client.connect(
+            cfg.host, port=cfg.port, username=cfg.username,
+            password=cfg.password, prompt=cfg.prompt, timeout=cfg.timeout,
+        )
+        self._connected = True
+
+    def close(self):
+        try:
+            self.client.close()
+        finally:
+            self._connected = False
+
+    def _handle_error(self, err):
+        self.on_warning(f'telnet 采样告警: {err}')
+        event = {
+            'type': 'telnet_warning',
+            'timestamp': datetime.now().isoformat(timespec='milliseconds'),
+            'message': str(err),
+        }
+        with self._lock:
+            self._events.append(event)
+        if self.recorder:
+            self.recorder.add_event(event)
+        if self.config.strict:
+            raise err
+
+    def _ensure_connected(self):
+        if not self._connected:
+            self.connect()
+
+    def _build_sample(self, command, output, error=''):
+        now = time.time()
+        output_hash = hash_output(output)
+        previous_hash = self._last_hash.get(command)
+        changed = previous_hash is not None and previous_hash != output_hash
+        sample = TelnetSample(
+            timestamp=datetime.fromtimestamp(now).isoformat(timespec='milliseconds'),
+            command=command, output=output, output_hash=output_hash,
+            changed=changed, parsed_fields=extract_fields(output, self.extractors),
+            epoch=now, error=error,
+        )
+        if previous_hash is None or changed:
+            self._last_hash[command] = output_hash
+            self._last_output[command] = output
+        return sample, previous_hash
+
+    def _emit_change_event(self, sample, previous_hash, previous_output):
+        event = {
+            'type': 'state_change', 'timestamp': sample.timestamp,
+            'command': sample.command, 'output_hash': sample.output_hash,
+            'previous_hash': previous_hash, 'parsed_fields': sample.parsed_fields,
+            'before': summarize_output(previous_output),
+            'after': summarize_output(sample.output),
+        }
+        with self._lock:
+            self._events.append(event)
+        if self.recorder:
+            self.recorder.add_event(event)
+        return event
+
+    def _store_sample(self, sample):
+        with self._lock:
+            self._samples.append(sample)
+        if self.recorder:
+            self.recorder.add_telnet_sample(sample)
+
+    def run_once(self):
+        """串行执行配置中的全部命令，返回本轮样本列表。"""
+        round_samples = []
+        try:
+            self._ensure_connected()
+        except Exception as err:
+            self._handle_error(err)
+            return round_samples
+
+        for command in self.config.commands:
+            command = (command or '').strip()
+            if not command:
+                continue
+            try:
+                with self._lock:
+                    output = self.client.run_command(command, timeout=self.config.timeout)
+                previous_output = self._last_output.get(command, '')
+                sample, previous_hash = self._build_sample(command, output)
+                if sample.changed:
+                    self._emit_change_event(sample, previous_hash, previous_output)
+                self._store_sample(sample)
+                round_samples.append(sample)
+            except Exception as err:
+                sample, _ = self._build_sample(command, '', error=str(err))
+                self._store_sample(sample)
+                round_samples.append(sample)
+                self._handle_error(err)
+        return round_samples
+
+    def start(self):
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        try:
+            self.connect()
+        except Exception as err:
+            self._handle_error(err)
+            if self.config.strict:
+                return
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        while not self._stop.is_set():
+            self.run_once()
+            self._stop.wait(max(0.1, float(self.config.interval)))
+
+    def stop(self):
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=float(self.config.interval) + 2)
+            self._thread = None
+        self.close()
+
+    def samples(self):
+        with self._lock:
+            return list(self._samples)
+
+    def events(self):
+        with self._lock:
+            return list(self._events)
+
+
+def _run_cli(args):
+    from .recorder import MonitorRecorder
+
+    if not args.cmd:
+        raise SystemExit('至少需要一条 --cmd')
+    config = TelnetConfig(
+        host=args.host, port=args.port, username=args.username,
+        password=args.password, prompt=args.prompt,
+        commands=list(args.cmd or []), interval=args.interval,
+        timeout=args.timeout, strict=args.strict,
+    )
+    recorder = None
+    if args.csv:
+        out_dir = os.path.dirname(os.path.abspath(args.csv)) or '.'
+        prefix = os.path.splitext(os.path.basename(args.csv))[0]
+        recorder = MonitorRecorder(out_dir, prefix)
+        recorder.telnet_csv_path = args.csv
+
+    sampler = TelnetSampler(
+        config, recorder=recorder, extractors=parse_extract_specs(args.extract),
+    )
+    try:
+        if args.duration <= 0:
+            rows = sampler.run_once()
+        else:
+            sampler.start()
+            time.sleep(args.duration)
+            rows = sampler.samples()
+    finally:
+        sampler.stop()
+        if recorder:
+            recorder.close()
+
+    print(json.dumps([asdict(s) for s in rows], ensure_ascii=False, indent=2))
+    if recorder:
+        print(f'CSV: {recorder.telnet_csv_path}')
+        print(f'Events: {recorder.events_json_path}')
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser(description='telnet 状态采样与变化检测')
+    p.add_argument('--host', required=True)
+    p.add_argument('--port', type=int, default=23)
+    p.add_argument('--username', default='')
+    p.add_argument('--password', default='')
+    p.add_argument('--prompt', default='#')
+    p.add_argument('--cmd', action='append', default=[], help='可重复指定多条命令')
+    p.add_argument('--interval', type=float, default=3.0)
+    p.add_argument('--duration', type=float, default=0.0, help='0 表示只跑一轮')
+    p.add_argument('--timeout', type=float, default=10.0)
+    p.add_argument('--csv', default='')
+    p.add_argument('--extract', action='append', default=[], help='name=regex')
+    p.add_argument('--strict', action='store_true')
+    return _run_cli(p.parse_args())
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

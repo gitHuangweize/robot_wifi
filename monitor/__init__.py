@@ -6,6 +6,11 @@ __all__ = [
     'NicSampler',
     'parse_netsh_wlan_interfaces',
     'MonitorRecorder',
+    'TelnetSample',
+    'TelnetConfig',
+    'TelnetSampler',
+    'TelnetClient',
+    'StdlibTelnetClient',
 ]
 
 
@@ -16,4 +21,10 @@ def __getattr__(name):
     if name == 'MonitorRecorder':
         from . import recorder
         return recorder.MonitorRecorder
+    if name in ('TelnetSample', 'TelnetConfig', 'TelnetSampler'):
+        from . import telnet_sampler
+        return getattr(telnet_sampler, name)
+    if name in ('TelnetClient', 'StdlibTelnetClient'):
+        from . import telnet_client
+        return getattr(telnet_client, name)
     raise AttributeError(name)
