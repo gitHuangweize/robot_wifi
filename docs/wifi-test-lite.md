@@ -342,3 +342,46 @@ class MonitorPlotter:
 - `requirements-dev.txt`：运行依赖 + PyInstaller
 
 推荐 Python 3.10/3.11，避免 Python 3.13 移除 `telnetlib` 的问题。
+
+## 13. M2 执行记录
+
+执行日期：2026-12-07
+
+### 13.1 已实现
+
+- `monitor/nic_sampler.py`
+  - 解析 `netsh wlan show interfaces`，兼容中英文输出。
+  - 字段：接口、状态、SSID、BSSID、信号百分比、RSSI、信道、频段、收发协商速率、无线类型。
+  - `NicSampler` 支持后台线程、可配置间隔、订阅回调、历史采样。
+- `monitor/wlan_api.py`
+  - 通过 `ctypes` 调用 `wlanapi.dll`，使用 `WlanQueryInterface` 查询当前关联 RSSI。
+  - 返回真实 dBm，进程内查询，不触发无线扫描，不干扰 iperf。
+  - Windows 上 `NicSampler` 默认自动启用；非 Windows 或调用失败时自动回退到 netsh 估算值。
+- `monitor/recorder.py`
+  - `MonitorRecorder` 按行实时写 `*_monitor.csv`。
+  - 预留事件写入 `*_events.json`，供 M3 天线切换事件使用。
+- `monitor/__init__.py`
+  - 懒加载导出，支持 `from monitor import NicSampler, MonitorRecorder`。
+
+### 13.2 CLI
+
+```bash
+python -m monitor.nic_sampler --once
+python -m monitor.nic_sampler --interval 1 --duration 60 --csv out.csv
+python -m monitor.wlan_api
+```
+
+### 13.3 说明
+
+- Windows 上优先使用 WLAN API，CSV 中 `rssi_source=wlanapi`。
+- WLAN API 不可用或未关联时，按 `rssi_dbm = signal_pct / 2 - 100` 估算，标记 `rssi_source=estimated_from_signal_pct`。
+- 不使用 `pywifi` 主动扫描作为周期采样源，避免扫描导致打流掉速。
+- BSSID 变化即漫游事件；该判定留给 M3/M4 与事件合并。
+
+### 13.4 冒烟结果
+
+- 中文/英文 netsh 样例解析通过。
+- 注入命令的采样线程测试通过，CSV 与 events JSON 正常落盘。
+- WLAN API provider 在非 Windows 环境安全降级，注入真实 dBm 的覆盖逻辑通过。
+- `compileall` 通过。
+- 当前 Linux 环境无法加载 `wlanapi.dll` 且无 `netsh`，CLI 会明确提示并以 1 退出；需在 Windows 测试机复验真实 RSSI。
