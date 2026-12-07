@@ -229,17 +229,20 @@ class MonitorPlotter:
 
 
 def _run_cli(args):
+    if args.demo:
+        from .plot_demo import write_demo_fixtures
+        out_dir = args.output or os.path.join('report', 'curves')
+        paths = write_demo_fixtures(out_dir, prefix='m4_demo')
+        print(json.dumps(paths, ensure_ascii=False, indent=2))
+        return 0
+    if not args.output:
+        raise SystemExit('--output 必填（或使用 --demo）')
     nic_rows = _load_nic_csv(args.nic_csv) if args.nic_csv else []
     events = _load_events(args.events) if args.events else []
     intervals = _load_iperf_json(args.iperf_json) if args.iperf_json else []
-    plotter = MonitorPlotter()
-    path = plotter.plot(
-        nic_samples=nic_rows,
-        iperf_intervals=intervals,
-        events=events,
-        output_path=args.output,
-        title=args.title,
-        t0=args.t0,
+    path = MonitorPlotter().plot(
+        nic_samples=nic_rows, iperf_intervals=intervals, events=events,
+        output_path=args.output, title=args.title, t0=args.t0,
     )
     print(path)
     return 0
@@ -247,12 +250,13 @@ def _run_cli(args):
 
 def main():
     p = argparse.ArgumentParser(description='绘制吞吐+RSSI监控曲线')
+    p.add_argument('--demo', action='store_true', help='生成模拟数据并出图验证')
     p.add_argument('--nic-csv', default='', help='*_monitor.csv')
     p.add_argument('--events', default='', help='*_events.json')
     p.add_argument('--iperf-json', default='', help='iperf intervals JSON')
-    p.add_argument('--output', required=True, help='输出 PNG 路径')
+    p.add_argument('--output', default='', help='输出 PNG；--demo 时表示输出目录')
     p.add_argument('--title', default='测速监控曲线')
-    p.add_argument('--t0', type=float, default=None, help='时间零点 epoch，默认取 NIC 最早点')
+    p.add_argument('--t0', type=float, default=None, help='时间零点 epoch')
     return _run_cli(p.parse_args())
 
 

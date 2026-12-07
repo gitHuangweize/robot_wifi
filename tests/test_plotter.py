@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 
+from monitor.plot_demo import build_demo_dataset, write_demo_fixtures
 from monitor.plotter import (
     MonitorPlotter,
     detect_roam_events,
@@ -34,38 +35,28 @@ class PlotterHelperTests(unittest.TestCase):
         self.assertEqual(events[0]['after'], 'bb:bb')
 
     def test_plot_writes_png(self):
-        t0 = 1_700_000_000.0
-        nic = [
-            {'epoch': t0 + i, 'timestamp': f't{i}', 'rssi_dbm': -50 - i,
-             'bssid': 'aa:aa' if i < 3 else 'bb:bb'}
-            for i in range(6)
-        ]
-        intervals = [
-            {'start': float(i), 'end': float(i + 1), 'mbits_per_second': 200 - i * 5}
-            for i in range(6)
-        ]
-        events = [{
-            'type': 'state_change',
-            'timestamp': '',
-            'epoch': t0 + 2.5,
-            'changed_fields': {
-                'tx_ant': {'before': '65535', 'after': '1'},
-                'rx_ant': {'before': '65535', 'after': '1'},
-            },
-            'parsed_fields': {'tx_ant': '1', 'rx_ant': '1'},
-        }]
+        data = build_demo_dataset(seconds=12)
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, 'demo_monitor.png')
             path = MonitorPlotter().plot(
-                nic_samples=nic,
-                iperf_intervals=intervals,
-                events=events,
+                nic_samples=data['nic'],
+                iperf_intervals=data['intervals'],
+                events=data['events'],
                 output_path=out,
                 title='unit-test',
-                t0=t0,
+                t0=data['t0'],
             )
             self.assertTrue(os.path.exists(path))
             self.assertGreater(os.path.getsize(path), 1000)
+
+    def test_write_demo_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = write_demo_fixtures(tmp, prefix='sim')
+            for key in ('nic_csv', 'events_json', 'iperf_json', 'png'):
+                self.assertTrue(os.path.exists(paths[key]), key)
+            self.assertGreater(os.path.getsize(paths['png']), 1000)
+            with open(paths['events_json'], encoding='utf-8') as f:
+                self.assertIn('tx_ant', f.read())
 
 
 if __name__ == '__main__':
