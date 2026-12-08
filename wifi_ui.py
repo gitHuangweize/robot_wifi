@@ -15,9 +15,36 @@ import time
 ## Class MyFrame
 ###########################################################################
 init_txt = 'Tools\\init.txt'
-with open(init_txt, encoding='utf-8') as f:
-    a = f.read()
-    exec(a)
+
+
+def _read_init_text(path):
+    raw = open(path, 'rb').read()
+    for enc in ('utf-8-sig', 'utf-8', 'gbk', 'cp936'):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = raw.decode('utf-8', errors='replace')
+    # 丢失 # 的注释行（如「默认值」）会令 exec 报 NameError
+    fixed = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if (
+            stripped
+            and not stripped.startswith('#')
+            and '=' not in stripped
+            and not stripped.startswith(('import ', 'from ', 'def ', 'class ', '@'))
+        ):
+            fixed.append('#' + stripped)
+        else:
+            fixed.append(line.rstrip('\r'))
+    return '\n'.join(fixed).strip() + '\n'
+
+
+a = _read_init_text(init_txt)
+exec(a)
 
 # Backward-compatible defaults for older init.txt files that may miss newer keys.
 _init_defaults = {
@@ -50,6 +77,8 @@ _init_defaults = {
     'antenna4_enable': '0',
     'antenna4_cmds': '',
     'roaming_speed': '10M',
+    'skip_robot': '0',
+    'skip_robot_point': '工位点',
 }
 for _key, _value in _init_defaults.items():
     globals().setdefault(_key, _value)
@@ -815,6 +844,12 @@ class MyFrame(wx.Frame):
                                                   wx.DefaultSize, 0)
         tmp = [True if infinite_loop == '1' else False]
         self.checkBox_infinite_loop.SetValue(tmp[0])
+        self.checkBox_skip_robot = wx.CheckBox(
+            self.m_panel4, wx.ID_ANY, u"无机器人(按点位模拟)", wx.DefaultPosition, wx.DefaultSize, 0)
+        self.checkBox_skip_robot.SetValue(True if str(skip_robot) == '1' else False)
+        self.text_skip_robot_point = wx.TextCtrl(
+            self.m_panel4, wx.ID_ANY, u"%s" % skip_robot_point, wx.DefaultPosition, wx.Size(120, -1), 0)
+        self.text_skip_robot_point.SetToolTip(u"仅当穿墙/长距离/拐角点位都为空时，才用该名称作为单点回退")
         self.text_returnBatteryPercentage = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % returnBatteryPercentage,
                                                         wx.DefaultPosition, wx.Size(90, -1), 0)
         self.text_leaveBatteryPercentage = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % leaveBatteryPercentage,
@@ -824,8 +859,16 @@ class MyFrame(wx.Frame):
         robot_switches = wx.BoxSizer(wx.HORIZONTAL)
         robot_switches.Add(self.checkBox_gohome, 0, wx.RIGHT, 14)
         robot_switches.Add(self.checkBox_angle_fixed, 0, wx.RIGHT, 14)
-        robot_switches.Add(self.checkBox_infinite_loop, 0, 0, 0)
+        robot_switches.Add(self.checkBox_infinite_loop, 0, wx.RIGHT, 14)
+        robot_switches.Add(self.checkBox_skip_robot, 0, 0, 0)
         robot_section.Add(robot_switches, 0, wx.ALL, 10)
+        skip_row = wx.BoxSizer(wx.HORIZONTAL)
+        skip_row.Add(
+            wx.StaticText(self.m_panel4, wx.ID_ANY, u"空列表回退点", wx.DefaultPosition, wx.DefaultSize, 0),
+            0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8,
+        )
+        skip_row.Add(self.text_skip_robot_point, 0, wx.ALIGN_CENTER_VERTICAL, 0)
+        robot_section.Add(skip_row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
 
         battery_grid = create_form_grid(4)
         add_field(battery_grid, u"回桩电量", self.text_returnBatteryPercentage)

@@ -10,6 +10,14 @@ import wx
 from wx import *
 from mylib import *
 from mylib.mythread import *
+from mylib.skip_robot_util import (
+    build_fake_poi_dicts,
+    count_skip_robot_pois,
+    is_skip_robot_enabled,
+    normalize_skip_point,
+    resolve_skip_robot_poi_lists,
+)
+from mylib.text_file_util import read_text_file
 
 sheetName = '打流结果'
 # wifi最大速率，平均速率，放到第三次那一行里面
@@ -29,9 +37,8 @@ init_txt = 'Tools\\init.txt'
 ping_obj1 = SimplePingTester()  #全程ping
 ping_obj2 = SimplePingTester()  #分段ping
 
-with open(pois_txt) as f:
-    a = f.read()
-    exec(a)
+a = read_text_file(pois_txt)
+exec(a)
 
 class robot_wifi(MyFrame):
     def __init__(self, parent):
@@ -77,6 +84,8 @@ class robot_wifi(MyFrame):
         self.roaming_old_label = self.button_start_roaming.GetLabel()
         self.save_iperf_json = False
         self.iperf_json_dir = ''
+        self.skip_robot = self.checkBox_skip_robot.IsChecked()
+        self.skip_robot_point = normalize_skip_point(self.text_skip_robot_point.GetValue())
         self.button_test_telnet.Bind(wx.EVT_BUTTON, self.test_telnet)
         self.checkBox_telnet_enable.Bind(wx.EVT_CHECKBOX, self.oncheckBoxTelnet)
         self.checkBox_compare_test_enable.Bind(wx.EVT_CHECKBOX, self.oncheckBoxCompareTest)
@@ -105,10 +114,8 @@ class robot_wifi(MyFrame):
         # 保存report_subdir参数
         try:
             report_subdir = self.text_report_subdir.GetValue()
-            rs = ''
-            with open(init_txt, 'r', encoding='utf-8') as f:
-                rs = f.read()
-            with open(init_txt, 'w', encoding='utf-8') as f:
+            rs = read_text_file(init_txt)
+            with open(init_txt, 'w', encoding='utf-8', newline='\n') as f:
                 for v in rs.split('\n'):
                     if 'report_subdir' in v:
                         f.write(f"report_subdir='{report_subdir}'\n")
@@ -256,25 +263,31 @@ class robot_wifi(MyFrame):
             return None
         try:
             from monitor.stage_runner import StageMonitorSession, build_monitor_prefix
+            point = getattr(self, 'current_display_name', '') or 'point'
+            band = self.iperf_test_dic.get('频段', getattr(self, 'band', ''))
+            stage = getattr(self, 'current_test_stage', '') or 'stage'
+            device = getattr(self, 'current_device_label', '') or getattr(self, 'onu_ip', '')
             prefix = build_monitor_prefix([
-                getattr(self, 'current_display_name', '') or 'point',
-                self.iperf_test_dic.get('频段', getattr(self, 'band', '')),
-                direction or 'bidir',
-                f'try{try_index}',
-                getattr(self, 'current_test_stage', '') or 'stage',
-                getattr(self, 'current_device_label', '') or getattr(self, 'onu_ip', ''),
-                time.strftime('%H%M%S'),
+                point, band, direction or 'bidir', f'try{try_index}',
+                stage, device, time.strftime('%H%M%S'),
             ])
-            title = (
-                f"{getattr(self, 'current_display_name', '')} "
-                f"{self.iperf_test_dic.get('频段', '')} {direction} try{try_index}"
-            )
+            title = f'{point} {band} {direction} try{try_index} {stage}'.strip()
             session = StageMonitorSession(
                 output_dir=self.monitor_dir,
                 prefix=prefix,
                 telnet_cfg=getattr(self, 'telnet_config', None),
-                band=self.iperf_test_dic.get('频段', ''),
-                title=title.strip(),
+                band=band,
+                title=title,
+                meta={
+                    'point': point,
+                    'band': band,
+                    'direction': direction or 'bidir',
+                    'round': try_index,
+                    'stage': stage,
+                    'device': device,
+                    'antenna_scheme': getattr(self, 'current_antenna_scheme', '') or stage,
+                    'negotiated_mbps': self.iperf_test_dic.get('网卡协商速率(Mbps)', ''),
+                },
             )
             session.start()
             print2('监控采样已启动', prefix)
@@ -282,6 +295,25 @@ class robot_wifi(MyFrame):
         except Exception:
             print2('监控采样启动失败', traceback.format_exc())
             return None
+
+    def _finalize_monitor_summary(self):
+        """测速结束后，基于 monitor 目录生成汇总表/对比图。"""
+        monitor_dir = getattr(self, 'monitor_dir', '')
+        if not monitor_dir or not os.path.isdir(monitor_dir):
+            return {}
+        try:
+            from monitor.summary_builder import build_monitor_dir_summary
+            result = build_monitor_dir_summary(
+                monitor_dir,
+                prefix='monitor_campaign',
+                title='同点位监控汇总对比',
+            )
+            if result:
+                print2('监控汇总已生成', result)
+            return result
+        except Exception:
+            print2('监控汇总生成失败', traceback.format_exc())
+            return {}
 
     def _end_iperf_monitor(self, session, log_text=''):
         if not session:
@@ -412,6 +444,74 @@ class robot_wifi(MyFrame):
         except Exception:
             print2('iperf批量汇总失败', traceback.format_exc())
             return {}
+
+    def _is_skip_robot(self):
+        checked = False
+        try:
+            checked = self.checkBox_skip_robot.IsChecked()
+        except Exception:
+            checked = False
+        return checked or is_skip_robot_enabled(getattr(self, 'skip_robot', False))
+
+    def _sync_skip_robot_settings(self):
+        self.skip_robot = self._is_skip_robot()
+        try:
+            point = self.text_skip_robot_point.GetValue()
+        except Exception:
+            point = getattr(self, 'skip_robot_point', '工位点')
+        self.skip_robot_point = normalize_skip_point(point)
+
+    def _apply_skip_robot_poi_lists(self):
+        """跳过机器人移动，但按界面点位清单模拟多点（便于汇总折线）。"""
+        mapping = resolve_skip_robot_poi_lists(
+            getattr(self, 'skip_robot_point', '工位点'),
+            room=getattr(self, 'room_test_pois', []),
+            distance=getattr(self, 'distance_test_pois', []),
+            circle=getattr(self, 'circle_test_pois', []),
+        )
+        self.room_test_pois = mapping['room_test_pois']
+        self.distance_test_pois = mapping['distance_test_pois']
+        self.circle_test_pois = mapping['circle_test_pois']
+        total = count_skip_robot_pois(mapping)
+        if mapping.get('mode') == 'single_point':
+            self.skip_robot_point = mapping['distance_test_pois'][0]
+            print2(f'skip_robot=1，点位列表为空，回退单点: {self.skip_robot_point}')
+        else:
+            print2(
+                f'skip_robot=1，按地图点位模拟共 {total} 个'
+                f'（穿墙{len(self.room_test_pois)}/'
+                f'长距离{len(self.distance_test_pois)}/'
+                f'拐角{len(self.circle_test_pois)}），不移动机器人'
+            )
+
+    def _get_poi_dicts_for_names(self, names):
+        if self._is_skip_robot():
+            return build_fake_poi_dicts(names)
+        return self.robot.get_poi_by_names(names)
+
+    def _robot_move_and_wait(self, poi_dict, mode=0):
+        """移动并等待到达；skip_robot 时直接视为已到位。"""
+        if self._is_skip_robot():
+            name = poi_dict.get('metadata', {}).get('display_name', '')
+            print2(f'skip_robot=1，跳过移动，当前位置视为 {name}')
+            return True
+        self.robot.move_robot(poi_dict, mode=mode)
+        self.robot.get_robot_statu()
+        return True
+
+    def _robot_init_or_skip(self):
+        if self._is_skip_robot():
+            print2('skip_robot=1，跳过机器人初始化')
+            return True
+        self.robot.robot_init()
+        return True
+
+    def _robot_gohome_or_skip(self):
+        if self._is_skip_robot():
+            print2('skip_robot=1，跳过回桩')
+            return
+        self.robot.gohome()
+        self.robot.get_robot_statu()
 
     def _parse_poi_list(self, text, field_name):
         text = text.strip()
@@ -774,14 +874,8 @@ class robot_wifi(MyFrame):
 
             if not self._must_mess(['server PC'], [self.server_PC], 'param'):
                 return False
-            rs = ''
-            try:
-                with open(init_txt, 'r',encoding='utf-8') as f:
-                    rs = f.read()
-            except:
-                with open(init_txt, 'r',encoding='utf-8') as f:
-                    rs = f.read()
-            with open(init_txt, 'w',encoding='utf-8') as f:
+            rs = read_text_file(init_txt)
+            with open(init_txt, 'w', encoding='utf-8', newline='\n') as f:
                 for v in rs.split('\n'):
                     if 'server_pc' in v:
                         f.write(f"server_pc='{self.server_PC}'")
@@ -906,11 +1000,14 @@ class robot_wifi(MyFrame):
         print2('%s...\n' % self.button_test_args.GetLabel())
         sys.stdout = self.text_log_client
         self.button_test_args.Disable()
-        if 'test_pois_rs' not in dir(self.robot):
-            self.robot.robot_init()
         try:
-            self.robot.gohome()
-            self.robot.get_robot_statu()
+            self._sync_skip_robot_settings()
+            if self._is_skip_robot():
+                print2('skip_robot=1，跳过参数页回桩验证')
+            else:
+                if 'test_pois_rs' not in dir(self.robot):
+                    self.robot.robot_init()
+                self._robot_gohome_or_skip()
         except:
             print2(f'机器人回桩失败,{traceback.format_exc()}')
         self.button_test_args.Enable()
@@ -1076,7 +1173,7 @@ class robot_wifi(MyFrame):
             wx.MessageBox(str(e))
             return
         print2(f'拐角测试点: {self.circle_test_pois}')
-
+        self._sync_skip_robot_settings()
 
         l1 = ['wpa', 'wpa2', 'wpa3']
         self.start_encrypt = self.text_encryption.GetValue()
@@ -1138,38 +1235,42 @@ class robot_wifi(MyFrame):
             'ping':['1' if self.checkBox_ping.IsChecked() else '0'][0],
             'iperf':['1' if self.checkBox_iperf.IsChecked() else '0'][0],
             'infinite_loop':['1' if self.checkBox_infinite_loop.IsChecked() else '0'][0],
+            'skip_robot':['1' if self._is_skip_robot() else '0'][0],
+            'skip_robot_point': self.skip_robot_point,
             'returnBatteryPercentage': int(self.returnBatteryPercentage),
             'leaveBatteryPercentage':int(self.leaveBatteryPercentage),
             'segment_ping_params': self.segment_ping_params,
             'full_ping_params':self.full_ping_params
         }
-        rs = ''
-        with open(init_txt, 'r',encoding='utf-8') as f:
-            rs = f.read()
+        rs = read_text_file(init_txt)
 
-        with open(init_txt, 'w',encoding='utf-8') as f:
+        with open(init_txt, 'w', encoding='utf-8', newline='\n') as f:
             written_keys = set()
             for v in rs.split('\n'):
                 is_tag = False
-                for k in init_txt_d:
-                    if k in v and k!='ping':
-                        if k in ['room_test_pois', 'distance_test_pois', 'circle_test_pois']:
-                            if '#' not in v:
-                                f.write(f'#{k}参考值{eval(k)}\n')
-                                f.write(f"{k}={init_txt_d[k]}\n")
+                for k in sorted(init_txt_d.keys(), key=len, reverse=True):
+                    if k == 'ping':
+                        continue
+                    stripped = v.strip()
+                    if not (stripped.startswith(f'{k}=') or stripped.startswith(f'#{k}')):
+                        continue
+                    if k in ['room_test_pois', 'distance_test_pois', 'circle_test_pois']:
+                        if '#' not in v:
+                            f.write(f'#{k}参考值{eval(k)}\n')
+                            f.write(f"{k}={init_txt_d[k]}\n")
+                    else:
+                        if k in ['telnet_enable', 'telnet_host', 'telnet_port', 'telnet_username',
+                                 'telnet_password', 'telnet_prompt', 'telnet_apply_cmds',
+                                 'telnet_restore_cmds', 'telnet_auto_initial_cmds',
+                                 'telnet_auto_restore_cmds', 'antenna1_enable', 'antenna1_cmds',
+                                 'antenna2_enable', 'antenna2_cmds', 'antenna3_enable',
+                                 'antenna3_cmds', 'antenna4_enable', 'antenna4_cmds']:
+                            f.write(f"{k}={repr(init_txt_d[k])}\n")
                         else:
-                            if k in ['telnet_enable', 'telnet_host', 'telnet_port', 'telnet_username',
-                                     'telnet_password', 'telnet_prompt', 'telnet_apply_cmds',
-                                     'telnet_restore_cmds', 'telnet_auto_initial_cmds',
-                                     'telnet_auto_restore_cmds', 'antenna1_enable', 'antenna1_cmds',
-                                     'antenna2_enable', 'antenna2_cmds', 'antenna3_enable',
-                                     'antenna3_cmds', 'antenna4_enable', 'antenna4_cmds']:
-                                f.write(f"{k}={repr(init_txt_d[k])}\n")
-                            else:
-                                f.write(f"{k}='{init_txt_d[k]}'\n")
-                        written_keys.add(k)
-                        is_tag = True
-                        break
+                            f.write(f"{k}='{init_txt_d[k]}'\n")
+                    written_keys.add(k)
+                    is_tag = True
+                    break
                 if not is_tag:
                     f.write(v+'\n')
             for k, value in init_txt_d.items():
@@ -1186,6 +1287,12 @@ class robot_wifi(MyFrame):
                     f.write(f"{k}={repr(value)}\n")
                 else:
                     f.write(f"{k}='{value}'\n")
+
+        if self._is_skip_robot():
+            self._apply_skip_robot_poi_lists()
+            print2(f'穿墙测试点: {self.room_test_pois}')
+            print2(f'长距离测试点: {self.distance_test_pois}')
+            print2(f'拐角测试点: {self.circle_test_pois}')
 
         if self.is_iperf:
             try:
@@ -1233,24 +1340,23 @@ class robot_wifi(MyFrame):
             self.ping_exc.write_value(0, 2, '测试电脑WiFi网卡', back=True)
             self.ping_exc.write_value(0, 3, self.client_nic_name)
         
-        self.robot.robot_init()
-        fail_pois = []
-        for v in self.room_test_pois+self.circle_test_pois+self.distance_test_pois:
-            if v not in self.robot.display_name_list:
-                fail_pois.append(v)
-        if fail_pois:
-            t=f'测试点中，机器人地图星标点不存在{fail_pois}，请检查，当前星标点有'
-            # 使用函数
-            print2(t)
-            groups = self.robot.group_by_prefix(self.robot.display_name_list)
-
-            # 直接输出各个列表
-            for i, (prefix, items) in enumerate(groups.items(), 1):
-                print2(f"{items}")
-                print2()
-
-            wx.MessageBox(f'{t} {self.robot.display_name_list}')
-            return
+        if self._is_skip_robot():
+            self._robot_init_or_skip()
+        else:
+            self.robot.robot_init()
+            fail_pois = []
+            for v in self.room_test_pois+self.circle_test_pois+self.distance_test_pois:
+                if v not in self.robot.display_name_list:
+                    fail_pois.append(v)
+            if fail_pois:
+                t=f'测试点中，机器人地图星标点不存在{fail_pois}，请检查，当前星标点有'
+                print2(t)
+                groups = self.robot.group_by_prefix(self.robot.display_name_list)
+                for i, (prefix, items) in enumerate(groups.items(), 1):
+                    print2(f"{items}")
+                    print2()
+                wx.MessageBox(f'{t} {self.robot.display_name_list}')
+                return
 
         if checkBox_24g:
             text = '24'
@@ -1395,8 +1501,10 @@ class robot_wifi(MyFrame):
 
         # self.web.driver_quit()
         batch_result = {}
+        monitor_summary = {}
         if self.is_iperf:
             batch_result = self._run_iperf_json_batch_analysis()
+            monitor_summary = self._finalize_monitor_summary()
         self.button_conn_wifi.Enable()
         if self.is_iperf:
             t = f"本次测试已结束，iperf测试结果文件路径{os.path.abspath(self.exc.file_name)}"
@@ -1412,19 +1520,21 @@ class robot_wifi(MyFrame):
                 t += f"\niperf 总览图：{batch_result['overview_avg_png']}"
             if batch_result.get('overview_abnormal_png'):
                 t += f"\niperf 异常图：{batch_result['overview_abnormal_png']}"
+            if monitor_summary.get('summary_png'):
+                t += f"\n监控对比汇总图：{monitor_summary['summary_png']}"
+            if monitor_summary.get('summary_csv'):
+                t += f"\n监控对比汇总表：{monitor_summary['summary_csv']}"
             print2(t)
             print2(t)
         if self.is_ping:
             t = f"本次测试已结束，ping测试结果文件路径{os.path.abspath(self.ping_exc.file_name)}"
             print2(t)
         if not self.stop_tag:
-
             if self.checkBox_gohome.IsChecked():
                 try:
                     print2('测试结束，机器人回桩')
-                    self.robot.gohome()
-                    self.robot.get_robot_statu()
-                except:
+                    self._robot_gohome_or_skip()
+                except Exception:
                     print2(f'机器人回桩失败,{traceback.format_exc()}')
             else:
                 print2('测试结束，机器人不回桩')
@@ -1438,6 +1548,12 @@ class robot_wifi(MyFrame):
         if not is_admin():
             print2('需要以管理员权限打开')
             wx.MessageBox('需要以管理员权限打开')
+            return
+        self._sync_skip_robot_settings()
+        if self._is_skip_robot():
+            msg = 'skip_robot=1 时不支持漫游测试（需机器人移动），请取消跳过机器人后再试'
+            print2(msg)
+            wx.MessageBox(msg)
             return
 
         self.stop_tag = False
@@ -1610,23 +1726,24 @@ class robot_wifi(MyFrame):
             'segment_ping_params': self.segment_ping_params,
             'full_ping_params': self.full_ping_params
         }
-        rs = ''
-        with open(init_txt, 'r', encoding='utf-8') as f:
-            rs = f.read()
+        rs = read_text_file(init_txt)
 
-        with open(init_txt, 'w', encoding='utf-8') as f:
+        with open(init_txt, 'w', encoding='utf-8', newline='\n') as f:
             for v in rs.split('\n'):
                 is_tag = False
-                for k in init_txt_d:
-                    if k in v and k != 'ping':
-                        if k in ['room_test_pois', 'distance_test_pois', 'circle_test_pois','roaming_test_pois']:
-                            if '#' not in v:
-                                # f.write(f'#{k}参考值{eval(k)}\n')
-                                f.write(f"{k}={init_txt_d[k]}\n")
-                        else:
-                            f.write(f"{k}='{init_txt_d[k]}'\n")
-                        is_tag = True
-                        break
+                for k in sorted(init_txt_d.keys(), key=len, reverse=True):
+                    if k == 'ping':
+                        continue
+                    stripped = v.strip()
+                    if not (stripped.startswith(f'{k}=') or stripped.startswith(f'#{k}')):
+                        continue
+                    if k in ['room_test_pois', 'distance_test_pois', 'circle_test_pois', 'roaming_test_pois']:
+                        if '#' not in v:
+                            f.write(f"{k}={init_txt_d[k]}\n")
+                    else:
+                        f.write(f"{k}='{init_txt_d[k]}'\n")
+                    is_tag = True
+                    break
                 if not is_tag:
                     f.write(v + '\n')
 
@@ -1712,6 +1829,7 @@ class robot_wifi(MyFrame):
         print2('生成曲线图')
         save_roaming_charts_png(self.roaming_exc.file_name)
         batch_result = self._run_iperf_json_batch_analysis()
+        monitor_summary = self._finalize_monitor_summary()
         t = f'漫游测试完成，测试报告路径：{os.path.abspath(self.roaming_exc.file_name)}\n速率图片路径：{os.path.abspath(self.roaming_exc.file_name).replace(".xls",".png")}'
         if self.save_iperf_json and self.iperf_json_dir:
             t += f'\niperf JSON目录：{os.path.abspath(self.iperf_json_dir)}'
@@ -1725,14 +1843,17 @@ class robot_wifi(MyFrame):
             t += f"\niperf 总览图：{batch_result['overview_avg_png']}"
         if batch_result.get('overview_abnormal_png'):
             t += f"\niperf 异常图：{batch_result['overview_abnormal_png']}"
+        if monitor_summary.get('summary_png'):
+            t += f"\n监控对比汇总图：{monitor_summary['summary_png']}"
+        if monitor_summary.get('summary_csv'):
+            t += f"\n监控对比汇总表：{monitor_summary['summary_csv']}"
         print2(t)
         if not self.stop_tag:
             if self.checkBox_gohome.IsChecked():
                 try:
                     print2('测试结束，机器人回桩')
-                    self.robot.gohome()
-                    self.robot.get_robot_statu()
-                except:
+                    self._robot_gohome_or_skip()
+                except Exception:
                     print2(f'机器人回桩失败,{traceback.format_exc()}')
             else:
                 print2('测试结束，机器人不回桩')
@@ -2158,25 +2279,26 @@ class robot_wifi(MyFrame):
             print2(f'开始{text}G ping测试')
 
         def robot_wifi_test(l1, str1, num=3):
-            poi_dics = self.robot.get_poi_by_names(l1)
+            poi_dics = self._get_poi_dicts_for_names(l1)
             ping_keys = ['发送包数','接收包数','丢包率%','最小延迟(ms)','最大延迟(ms)','平均延迟(ms)']
             active_devices = self._get_active_test_devices()
             for d in poi_dics:
                 if self.stop_tag:
                     return
-                cur_batteryPercentage = self.robot.get_batteryPercentage()
-                print2(f'机器人当前电量{cur_batteryPercentage}')
-                if cur_batteryPercentage<=self.returnBatteryPercentage:
-                    print2(f'电量{cur_batteryPercentage}低于机器人回桩电量{self.returnBatteryPercentage}，回桩，等待电量充至{self.leaveBatteryPercentage}后继续运行')
-                    self.robot.gohome()
-                    s=time.time()
-                    print2(f'充电中，1分钟查看一次电量，电量{cur_batteryPercentage}')
-                    while s - time.time()<3600:
-                        self.sleep1(60)
-                        cur_batteryPercentage = self.robot.get_batteryPercentage()
-                        if cur_batteryPercentage>=self.leaveBatteryPercentage:
-                            print2(f'电量{cur_batteryPercentage}大于等于{self.leaveBatteryPercentage}，继续测试')
-                            break
+                if not self._is_skip_robot():
+                    cur_batteryPercentage = self.robot.get_batteryPercentage()
+                    print2(f'机器人当前电量{cur_batteryPercentage}')
+                    if cur_batteryPercentage<=self.returnBatteryPercentage:
+                        print2(f'电量{cur_batteryPercentage}低于机器人回桩电量{self.returnBatteryPercentage}，回桩，等待电量充至{self.leaveBatteryPercentage}后继续运行')
+                        self.robot.gohome()
+                        s=time.time()
+                        print2(f'充电中，1分钟查看一次电量，电量{cur_batteryPercentage}')
+                        while s - time.time()<3600:
+                            self.sleep1(60)
+                            cur_batteryPercentage = self.robot.get_batteryPercentage()
+                            if cur_batteryPercentage>=self.leaveBatteryPercentage:
+                                print2(f'电量{cur_batteryPercentage}大于等于{self.leaveBatteryPercentage}，继续测试')
+                                break
 
                 check_pc_battery()
                 if self.is_ping:
@@ -2198,24 +2320,17 @@ class robot_wifi(MyFrame):
                         self.ping_test_dic['机器人位置'] = display_name
 
                 self.iperf_test_dic['机器人位置'] = display_name
-                # if self.is_ping:
-                #     print2("开始分段ping测试（机器人移动期间）...")
-                #     ping_obj2.start(self.onu_ip,self.segment_ping_params.split(' '))
-                #     self.ping_test_dic['ping开始时间'] = time.strftime('%H:%M:%S')
-                #     self.ping_test_dic['测试内容'] = '分段（机器人移动）'
-                if self.is_ping:
-                    # 机器人移动分段
+                if self.is_ping and not self._is_skip_robot():
                     self.ping_test_dic['ping开始时间'] = time.strftime('%H:%M:%S')
-                    self._execute_segment_ping("分段（机器人移动）", timeout=None)  # 无固定超时
-                self.robot.move_robot(d)
-
+                    self._execute_segment_ping("分段（机器人移动）", timeout=None)
+                move_ok = True
                 try:
-                    self.robot.get_robot_statu()
-                except:
-                    if self.is_ping:
+                    self._robot_move_and_wait(d)
+                except Exception:
+                    move_ok = False
+                    if self.is_ping and not self._is_skip_robot():
                         print2("报错，停止分段ping并获取结果...")
                         ping_obj2.stop_and_get_result()
-
                     if self.is_iperf:
                         for device_cfg in active_devices:
                             runtime_state = device_runtime_states[device_cfg['label']]
@@ -2228,14 +2343,18 @@ class robot_wifi(MyFrame):
                             self._save_device_runtime_state(runtime_state)
                     if self.is_ping:
                         self._write_ping_xls()
-                else:
-                    if self.is_ping:
+                if move_ok:
+                    if self.is_ping and not self._is_skip_robot():
                         self._process_segment_ping_result("分段（机器人移动）")
 
                     if self.stop_tag:
                         return
-                    print2(f'已到达位置{display_name}，5秒后开始测试')
-                    self.sleep1(5)
+                    if self._is_skip_robot():
+                        print2(f'skip_robot=1，在固定点 {display_name} 开始测试')
+                        self.sleep1(1)
+                    else:
+                        print2(f'已到达位置{display_name}，5秒后开始测试')
+                        self.sleep1(5)
                     for i in range(1, num + 1):
                         self.text_liu_num.SetValue(str(i))
                         for device_cfg in active_devices:
@@ -2282,7 +2401,11 @@ class robot_wifi(MyFrame):
                                         self._write_ping_xls()
                                     continue
                                 speed_ok = self.get_nic_max_speed()
-                                rs = self.han.get_wifi_power(self.ssid)
+                                # 已连接时走 wlanapi，避免每轮打流前 pywifi 全网扫描
+                                rs = self.han.wi.get_wifi_power_with_retry(
+                                    self.ssid, max_retries=1, allow_scan=False)
+                                if not rs[0]:
+                                    rs = self.han.get_wifi_power(self.ssid)
                                 if rs[0]:
                                     self.iperf_test_dic['WIFI功率'] = rs[1]
                                     self.text_wireless_power.SetValue(str(rs[1]))
