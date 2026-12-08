@@ -34,6 +34,9 @@ class oper_wifi():
 
     @err_print
     def get_wifi_power(self, ssid, *args, **kwargs):
+        connected = self.get_wifi_power_connected(ssid)
+        if connected[0]:
+            return connected[0], connected[1], connected[2]
         print2(f'{self.iface._raw_obj["name"]}扫描无线网络')
         self.iface.scan()  # 扫描无线网络
         scan_results = self.iface.scan_results()  # 获取扫描结果
@@ -52,10 +55,34 @@ class oper_wifi():
                     return True, result.signal, result.akm[0]
         return False, ''  # 获取不到，可能信号太弱
 
+    def get_wifi_power_connected(self, ssid, *args, **kwargs):
+        """已连接到目标 SSID 时，用 wlanapi 取 RSSI，不触发扫描。"""
+        from wifi_rssi_util import query_connected_rssi_dbm, ssid_matches
+        current = self.get_wifi_conn_name()
+        if not ssid_matches(current, ssid):
+            return False, None, '', ''
+        ok, rssi, source = query_connected_rssi_dbm(getattr(self, 'nic_name', '') or '')
+        if not ok:
+            return False, None, '', ''
+        bssid = ''
+        try:
+            mac = self.get_wifi_mac()
+            if mac and '未' not in str(mac) and '未找到' not in str(mac):
+                bssid = mac
+        except Exception:
+            bssid = ''
+        print2(f'已连接 {current}，wlanapi RSSI={rssi} dBm ({source})，跳过扫描')
+        return True, rssi, '', bssid
+
     def get_wifi_power_with_retry(self, ssid, max_retries=5, retry_delay=1, *args, **kwargs):
-        """
-        增加重试机制的WiFi功率获取函数
-        """
+        """优先无已连接 wlanapi；未连接或失败时才 pywifi 扫描。"""
+        allow_scan = kwargs.get('allow_scan', True)
+        connected = self.get_wifi_power_connected(ssid)
+        if connected[0]:
+            return connected
+        if not allow_scan:
+            print2(f'未连接 {ssid} 且禁止扫描，跳过功率获取')
+            return False, None, ''
         for retry in range(max_retries):
             if self.stop_tag:
                 return False
