@@ -9,4 +9,7 @@ iperf_json/
 tmp_*
 tmp_onu_*/
 
-report/curves/
+/report/curves/
+/report/
+/dist/
+/robot_wifi.exe

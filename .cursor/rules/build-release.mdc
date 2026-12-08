@@ -1,0 +1,13 @@
+---
+description: robot_wifi 官方编译/发布命令
+alwaysApply: true
+---
+
+# 编译发布
+
+用户要求「编译 / 打包 / 重新编译」时：
+
+1. 优先执行项目根目录脚本：`.\build_release.ps1`（可用 `-NoStart`）。
+2. 不要另起一套临时 PyInstaller 参数，除非脚本失败需要排障。
+3. 成功标准：生成 `dist\robot_wifi.exe`，并同步到 `dist\release\`（含 `Tools`、`report`）。
+4. 说明文档：`pyinstaller.md`；命令细节以 `build_release.ps1` 为准。
