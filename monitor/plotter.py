@@ -10,6 +10,8 @@ import os
 from datetime import datetime
 from typing import List, Optional, Sequence
 
+from .link_rate import link_rate_series, resolve_negotiated_mbps
+
 
 def _as_dict(item):
     if item is None:
@@ -142,6 +144,8 @@ class MonitorPlotter:
         title: str = '测速监控曲线',
         t0: Optional[float] = None,
         include_roam_from_nic: bool = True,
+        link_rate_mbps=None,
+        direction: str = '',
     ):
         if not output_path:
             raise ValueError('output_path 不能为空')
@@ -174,12 +178,27 @@ class MonitorPlotter:
 
         thr_x = [row['mid_sec'] for row in thr_rows]
         thr_y = [row['throughput_mbps'] for row in thr_rows]
+        link_points = link_rate_series(nic_rows, direction=direction, t0=base_t0)
+        negotiated = resolve_negotiated_mbps(
+            nic_rows, preferred=link_rate_mbps, direction=direction,
+        )
 
         fig, ax_thr = plt.subplots(figsize=(12, 5))
         ax_rssi = ax_thr.twinx()
 
         if thr_x:
             ax_thr.plot(thr_x, thr_y, color='#1f77b4', linewidth=1.8, label='吞吐 Mbps')
+        if link_points:
+            ax_thr.plot(
+                [p[0] for p in link_points], [p[1] for p in link_points],
+                color='#7f7f7f', linestyle='--', linewidth=1.5, alpha=0.9,
+                label='协商 Mbps',
+            )
+        elif negotiated is not None:
+            ax_thr.axhline(
+                y=negotiated, color='#7f7f7f', linestyle='--', linewidth=1.5,
+                alpha=0.9, label=f'协商 {negotiated:.0f} Mbps',
+            )
         if rssi_x:
             ax_rssi.plot(rssi_x, rssi_y, color='#d62728', linewidth=1.4, label='RSSI dBm')
 
@@ -238,7 +257,11 @@ def _run_cli(args):
     if args.demo:
         from .plot_demo import write_demo_fixtures
         out_dir = args.output or os.path.join('report', 'curves')
-        paths = write_demo_fixtures(out_dir, prefix='m4_demo')
+        paths = write_demo_fixtures(
+            out_dir, prefix='m4_demo',
+            compare=args.demo_compare,
+            rounds=args.demo_rounds, seconds=args.demo_seconds,
+        )
         print(json.dumps(paths, ensure_ascii=False, indent=2))
         return 0
     if not args.output:
@@ -256,13 +279,18 @@ def _run_cli(args):
 
 def main():
     p = argparse.ArgumentParser(description='绘制吞吐+RSSI监控曲线')
-    p.add_argument('--demo', action='store_true', help='生成模拟数据并出图验证')
-    p.add_argument('--nic-csv', default='', help='*_monitor.csv')
-    p.add_argument('--events', default='', help='*_events.json')
-    p.add_argument('--iperf-json', default='', help='iperf intervals JSON')
-    p.add_argument('--output', default='', help='输出 PNG；--demo 时表示输出目录')
-    p.add_argument('--title', default='测速监控曲线')
-    p.add_argument('--t0', type=float, default=None, help='时间零点 epoch')
+    a = p.add_argument
+    a('--demo', action='store_true', help='生成模拟数据并出图验证')
+    a('--demo-compare', choices=('antenna', 'device'), default='antenna',
+      help='antenna=同设备开/关双线；device=A/B 智能天线双线')
+    a('--demo-rounds', type=int, default=3, help='demo 每点测试轮数')
+    a('--demo-seconds', type=int, default=60, help='demo 单次采样秒数')
+    a('--nic-csv', default='', help='*_monitor.csv')
+    a('--events', default='', help='*_events.json')
+    a('--iperf-json', default='', help='iperf intervals JSON')
+    a('--output', default='', help='输出 PNG；--demo 时表示输出目录')
+    a('--title', default='测速监控曲线')
+    a('--t0', type=float, default=None, help='时间零点 epoch')
     return _run_cli(p.parse_args())
 
 

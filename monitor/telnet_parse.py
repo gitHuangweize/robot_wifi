@@ -21,7 +21,7 @@ def parse_extract_specs(specs):
         name = name.strip()
         if not name or not pattern:
             raise ValueError(f'无效 --extract 参数: {spec}')
-        extractors[name] = re.compile(pattern)
+        extractors[name] = re.compile(pattern, re.MULTILINE)
     return extractors
 
 

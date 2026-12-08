@@ -59,6 +59,10 @@ class StageRunnerTests(unittest.TestCase):
                 nic_interval=0.2,
                 telnet_interval=0.2,
                 title='unit',
+                meta={
+                    'point': '点位1', 'direction': 'rx', 'round': 1,
+                    'stage': '智能天线开', 'device': 'A',
+                },
             )
             session.nic.command_runner = lambda: netsh
             session.nic.dbm_provider = lambda ssid='': {
@@ -66,6 +70,13 @@ class StageRunnerTests(unittest.TestCase):
             }
             session.telnet.client = FakeTelnetClient()
             session.start()
+            # 测速前同步首采：start 返回时就应有 antenna_initial
+            baseline = [
+                e for e in session.telnet.events()
+                if e.get('type') == 'antenna_initial'
+            ]
+            self.assertEqual(len(baseline), 1)
+            self.assertEqual(baseline[0]['parsed_fields'].get('tx_ant'), '65535')
             time.sleep(0.7)
             result = session.stop(iperf_intervals=[
                 {'sum': {'start': 0, 'end': 1, 'mbits_per_second': 100}},
@@ -73,8 +84,13 @@ class StageRunnerTests(unittest.TestCase):
             ])
             self.assertTrue(os.path.exists(result['nic_csv']))
             self.assertTrue(os.path.exists(result['png']))
+            self.assertTrue(os.path.exists(result['meta_json']))
+            self.assertTrue(os.path.exists(result['iperf_json']))
             self.assertGreater(os.path.getsize(result['png']), 1000)
             self.assertTrue(session.telnet.client.closed)
+            self.assertTrue(any(
+                e.get('type') == 'antenna_initial' for e in result['antenna_events']
+            ))
 
 
 if __name__ == '__main__':

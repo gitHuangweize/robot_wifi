@@ -109,6 +109,32 @@ class TelnetHelperTests(unittest.TestCase):
         self.assertEqual(events[0]['parsed_fields'], {'tx_ant': '3', 'rx_ant': '1'})
         sampler.stop()
 
+    def test_start_captures_baseline_before_iperf(self):
+        """start() 同步采首轮，antenna_initial 在后台轮询之前就落盘。"""
+        client = FakeTelnetClient([
+            'TX ant sel: 2\nRX ant sel: 4\nTX packets succ: 1\n',
+            'TX ant sel: 2\nRX ant sel: 4\nTX packets succ: 2\n',
+        ])
+        extractors = parse_extract_specs([
+            r'tx_ant=TX ant sel:\s*(\d+)',
+            r'rx_ant=RX ant sel:\s*(\d+)',
+        ])
+        config = TelnetConfig(
+            host='127.0.0.1',
+            commands=['cat /proc/vap8/sta_info'],
+            change_fields=['tx_ant', 'rx_ant'],
+            interval=2.0,
+        )
+        sampler = TelnetSampler(config, client=client, extractors=extractors)
+        sampler.start(capture_initial=True)
+        events = sampler.events()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['type'], 'antenna_initial')
+        self.assertEqual(events[0]['parsed_fields'], {'tx_ant': '2', 'rx_ant': '4'})
+        self.assertEqual(len(client.commands), 1)
+        self.assertTrue(sampler._captured_initial)
+        sampler.stop()
+
     def test_non_strict_warning_on_failure(self):
         warnings = []
         client = FakeTelnetClient([ConnectionError('boom')])

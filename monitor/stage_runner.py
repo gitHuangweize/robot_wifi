@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from typing import Dict, List, Optional
@@ -17,6 +18,9 @@ from .telnet_sampler import TelnetConfig, TelnetSampler
 DEFAULT_EXTRACTS = [
     r'tx_ant=TX ant sel:\s*(\d+)',
     r'rx_ant=RX ant sel:\s*(\d+)',
+    # ONU 侧 STA RSSI（与电脑端 wlanapi RSSI 区分）
+    r'onu_rssi=^\s*RSSI:\s*(-?\d+)',
+    r'onu_ack_rssi=^\s*ACK RSSI:\s*(-?\d+)',
 ]
 DEFAULT_CHANGE_FIELDS = ['tx_ant', 'rx_ant']
 
@@ -51,16 +55,28 @@ class StageMonitorSession:
         nic_interval: float = 1.0,
         telnet_interval: float = 3.0,
         title: str = '',
+        meta: Optional[Dict] = None,
     ):
         self.output_dir = output_dir
         self.prefix = prefix
         self.title = title or prefix
+        self.meta = dict(meta or {})
+        self.meta.setdefault('band', band)
         self.recorder = MonitorRecorder(output_dir, prefix)
         self.nic = NicSampler(interval=nic_interval)
         self.nic.subscribe(self.recorder.add_nic_sample)
         self.telnet = None
         self.png_path = os.path.join(output_dir, f'{prefix}_monitor.png')
+        self.meta_path = os.path.join(output_dir, f'{prefix}_meta.json')
+        self.iperf_json_path = os.path.join(output_dir, f'{prefix}_iperf.json')
         self._init_telnet(telnet_cfg or {}, band, telnet_interval)
+        self._write_meta()
+
+    def _write_meta(self):
+        payload = dict(self.meta)
+        payload['prefix'] = self.prefix
+        with open(self.meta_path, 'w', encoding='utf-8') as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
 
     def _init_telnet(self, telnet_cfg, band, interval):
         host = (telnet_cfg.get('host') or '').strip()
@@ -104,14 +120,34 @@ class StageMonitorSession:
         events = self.telnet.events() if self.telnet else []
         nic_samples = self.nic.samples()
         self.recorder.close()
+        intervals = list(iperf_intervals or [])
+        try:
+            with open(self.iperf_json_path, 'w', encoding='utf-8') as f:
+                json.dump({'intervals': intervals}, f, ensure_ascii=False, indent=2)
+        except Exception:
+            self.iperf_json_path = ''
+        direction = str(self.meta.get('direction') or '')
+        negotiated = self.meta.get('negotiated_mbps')
+        try:
+            from .link_rate import resolve_negotiated_mbps
+            negotiated = resolve_negotiated_mbps(
+                nic_samples, preferred=negotiated, direction=direction,
+            )
+            if negotiated is not None:
+                self.meta['negotiated_mbps'] = negotiated
+                self._write_meta()
+        except Exception:
+            pass
         png = ''
         try:
             png = MonitorPlotter().plot(
                 nic_samples=nic_samples,
-                iperf_intervals=iperf_intervals or [],
+                iperf_intervals=intervals,
                 events=events,
                 output_path=self.png_path,
                 title=self.title,
+                link_rate_mbps=negotiated,
+                direction=direction,
             )
         except Exception:
             png = ''
@@ -119,6 +155,8 @@ class StageMonitorSession:
             'nic_csv': self.recorder.nic_csv_path,
             'telnet_csv': self.recorder.telnet_csv_path,
             'events_json': self.recorder.events_json_path,
+            'iperf_json': self.iperf_json_path,
+            'meta_json': self.meta_path,
             'png': png,
             'antenna_events': [
                 e for e in events

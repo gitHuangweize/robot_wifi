@@ -71,6 +71,7 @@ class TelnetSampler:
         self._last_fields: Dict[str, Dict[str, str]] = {}
         self._initial_emitted: Dict[str, bool] = {}
         self._connected = False
+        self._captured_initial = False
 
     def connect(self):
         cfg = self.config
@@ -204,20 +205,37 @@ class TelnetSampler:
                 self._handle_error(err)
         return round_samples
 
-    def start(self):
+    def capture_baseline(self):
+        """测速前同步采一轮，确保 antenna_initial 落在打流之前。"""
+        samples = self.run_once()
+        self._captured_initial = True
+        return samples
+
+    def start(self, capture_initial: bool = True):
         if self._thread and self._thread.is_alive():
             return
         self._stop.clear()
+        self._captured_initial = False
         try:
             self.connect()
         except Exception as err:
             self._handle_error(err)
             if self.config.strict:
                 return
+        if capture_initial and self._connected:
+            try:
+                self.capture_baseline()
+            except Exception as err:
+                self._handle_error(err)
+                if self.config.strict:
+                    return
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
     def _run(self):
+        # 首轮已在 start 同步采过时，先等一个间隔，避免立刻重复查询。
+        if self._captured_initial:
+            self._stop.wait(max(0.1, float(self.config.interval)))
         while not self._stop.is_set():
             self.run_once()
             self._stop.wait(max(0.1, float(self.config.interval)))
