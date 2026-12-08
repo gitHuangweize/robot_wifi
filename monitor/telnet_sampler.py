@@ -15,11 +15,7 @@ from typing import Callable, Dict, List, Optional
 
 from .telnet_client import StdlibTelnetClient, TelnetClient
 from .telnet_parse import (
-    extract_fields,
-    fields_changed,
-    hash_output,
-    parse_extract_specs,
-    summarize_output,
+    extract_fields, fields_changed, hash_output, parse_extract_specs, summarize_output,
 )
 
 
@@ -116,8 +112,7 @@ class TelnetSampler:
         if keys:
             return fields_changed(previous_fields, parsed, keys), previous_fields
         previous_hash = self._last_hash.get(command)
-        changed = previous_hash is not None and previous_hash != output_hash
-        return changed, previous_fields
+        return previous_hash is not None and previous_hash != output_hash, previous_fields
 
     def _build_sample(self, command, output, error=''):
         now = time.time()
@@ -153,12 +148,9 @@ class TelnetSampler:
             return None
         self._initial_emitted[sample.command] = True
         return self._append_event({
-            'type': 'antenna_initial',
-            'timestamp': sample.timestamp,
-            'epoch': sample.epoch,
-            'command': sample.command,
-            'output_hash': sample.output_hash,
-            'parsed_fields': snapshot,
+            'type': 'antenna_initial', 'timestamp': sample.timestamp,
+            'epoch': sample.epoch, 'command': sample.command,
+            'output_hash': sample.output_hash, 'parsed_fields': snapshot,
             'after': summarize_output(sample.output),
         })
 
@@ -172,10 +164,9 @@ class TelnetSampler:
                 changed_fields[key] = {'before': before, 'after': after}
         return self._append_event({
             'type': 'state_change', 'timestamp': sample.timestamp,
-            'epoch': sample.epoch,
-            'command': sample.command, 'output_hash': sample.output_hash,
-            'previous_hash': previous_hash, 'parsed_fields': sample.parsed_fields,
-            'changed_fields': changed_fields,
+            'epoch': sample.epoch, 'command': sample.command,
+            'output_hash': sample.output_hash, 'previous_hash': previous_hash,
+            'parsed_fields': sample.parsed_fields, 'changed_fields': changed_fields,
             'before': summarize_output(previous_output),
             'after': summarize_output(sample.output),
         })
@@ -194,7 +185,6 @@ class TelnetSampler:
         except Exception as err:
             self._handle_error(err)
             return round_samples
-
         for command in self.config.commands:
             command = (command or '').strip()
             if not command:
@@ -260,9 +250,8 @@ def _run_cli(args):
         raise SystemExit('至少需要一条 --cmd')
     config = TelnetConfig(
         host=args.host, port=args.port, username=args.username,
-        password=args.password, prompt=args.prompt,
-        commands=list(args.cmd or []), interval=args.interval,
-        timeout=args.timeout, strict=args.strict,
+        password=args.password, prompt=args.prompt, commands=list(args.cmd or []),
+        interval=args.interval, timeout=args.timeout, strict=args.strict,
         change_fields=list(args.change_field or []),
     )
     recorder = None
@@ -294,20 +283,20 @@ def _run_cli(args):
 
 def main():
     p = argparse.ArgumentParser(description='telnet 状态采样与变化检测')
-    add = p.add_argument
-    add('--host', required=True)
-    add('--port', type=int, default=23)
-    add('--username', default='')
-    add('--password', default='')
-    add('--prompt', default='#')
-    add('--cmd', action='append', default=[])
-    add('--interval', type=float, default=3.0)
-    add('--duration', type=float, default=0.0)
-    add('--timeout', type=float, default=10.0)
-    add('--csv', default='')
-    add('--extract', action='append', default=[])
-    add('--change-field', action='append', default=[])
-    add('--strict', action='store_true')
+    a = p.add_argument
+    a('--host', required=True)
+    a('--port', type=int, default=23)
+    a('--username', default='')
+    a('--password', default='')
+    a('--prompt', default='#')
+    a('--cmd', action='append', default=[])
+    a('--interval', type=float, default=3.0)
+    a('--duration', type=float, default=0.0)
+    a('--timeout', type=float, default=10.0)
+    a('--csv', default='')
+    a('--extract', action='append', default=[])
+    a('--change-field', action='append', default=[])
+    a('--strict', action='store_true')
     return _run_cli(p.parse_args())
 
 
