@@ -71,17 +71,43 @@ class TelnetHelperTests(unittest.TestCase):
         third = sampler.run_once()[0]
 
         self.assertFalse(first.changed)
-        self.assertFalse(second.changed)  # 仅发包数变化，不记事件
+        self.assertFalse(second.changed)  # 仅发包数变化，不记切换事件
         self.assertTrue(third.changed)
         self.assertEqual(third.parsed_fields['tx_ant'], '1')
 
         events = sampler.events()
-        self.assertEqual(len(events), 1)
-        self.assertEqual(events[0]['type'], 'state_change')
-        self.assertEqual(events[0]['changed_fields']['tx_ant']['before'], '65535')
-        self.assertEqual(events[0]['changed_fields']['tx_ant']['after'], '1')
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[0]['type'], 'antenna_initial')
+        self.assertEqual(events[0]['parsed_fields']['tx_ant'], '65535')
+        self.assertEqual(events[0]['parsed_fields']['rx_ant'], '65535')
+        self.assertEqual(events[1]['type'], 'state_change')
+        self.assertEqual(events[1]['changed_fields']['tx_ant']['before'], '65535')
+        self.assertEqual(events[1]['changed_fields']['tx_ant']['after'], '1')
         sampler.stop()
         self.assertTrue(client.closed)
+
+    def test_initial_antenna_recorded_without_change(self):
+        client = FakeTelnetClient([
+            'TX ant sel: 3\nRX ant sel: 1\nTX packets succ: 1\n',
+            'TX ant sel: 3\nRX ant sel: 1\nTX packets succ: 9\n',
+        ])
+        extractors = parse_extract_specs([
+            r'tx_ant=TX ant sel:\s*(\d+)',
+            r'rx_ant=RX ant sel:\s*(\d+)',
+        ])
+        config = TelnetConfig(
+            host='127.0.0.1',
+            commands=['cat /proc/vap8/sta_info'],
+            change_fields=['tx_ant', 'rx_ant'],
+        )
+        sampler = TelnetSampler(config, client=client, extractors=extractors)
+        sampler.run_once()
+        sampler.run_once()
+        events = sampler.events()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['type'], 'antenna_initial')
+        self.assertEqual(events[0]['parsed_fields'], {'tx_ant': '3', 'rx_ant': '1'})
+        sampler.stop()
 
     def test_non_strict_warning_on_failure(self):
         warnings = []

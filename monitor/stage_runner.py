@@ -122,9 +122,11 @@ class StageMonitorSession:
             'png': png,
             'antenna_events': [
                 e for e in events
-                if e.get('type') == 'state_change' and (
-                    'tx_ant' in (e.get('changed_fields') or {})
-                    or 'rx_ant' in (e.get('changed_fields') or {})
+                if e.get('type') == 'antenna_initial' or (
+                    e.get('type') == 'state_change' and (
+                        'tx_ant' in (e.get('changed_fields') or {})
+                        or 'rx_ant' in (e.get('changed_fields') or {})
+                    )
                 )
             ],
         }

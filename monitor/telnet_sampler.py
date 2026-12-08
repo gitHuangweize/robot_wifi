@@ -75,6 +75,7 @@ class TelnetSampler:
         self._last_hash: Dict[str, str] = {}
         self._last_output: Dict[str, str] = {}
         self._last_fields: Dict[str, Dict[str, str]] = {}
+        self._initial_emitted: Dict[str, bool] = {}
         self._connected = False
 
     def connect(self):
@@ -135,6 +136,32 @@ class TelnetSampler:
         self._last_fields[command] = dict(parsed)
         return sample, previous_hash, previous_output, previous_fields
 
+    def _append_event(self, event):
+        with self._lock:
+            self._events.append(event)
+        if self.recorder:
+            self.recorder.add_event(event)
+        return event
+
+    def _emit_initial_event(self, sample):
+        """首轮成功解析到关注字段时，即使不变化也记录初始天线选择。"""
+        keys = list(self.config.change_fields or [])
+        if not keys or self._initial_emitted.get(sample.command):
+            return None
+        snapshot = {key: sample.parsed_fields.get(key, '') for key in keys}
+        if not any(snapshot.values()):
+            return None
+        self._initial_emitted[sample.command] = True
+        return self._append_event({
+            'type': 'antenna_initial',
+            'timestamp': sample.timestamp,
+            'epoch': sample.epoch,
+            'command': sample.command,
+            'output_hash': sample.output_hash,
+            'parsed_fields': snapshot,
+            'after': summarize_output(sample.output),
+        })
+
     def _emit_change_event(self, sample, previous_hash, previous_output, previous_fields):
         keys = list(self.config.change_fields or [])
         changed_fields = {}
@@ -143,19 +170,15 @@ class TelnetSampler:
             after = sample.parsed_fields.get(key, '')
             if before != after:
                 changed_fields[key] = {'before': before, 'after': after}
-        event = {
+        return self._append_event({
             'type': 'state_change', 'timestamp': sample.timestamp,
+            'epoch': sample.epoch,
             'command': sample.command, 'output_hash': sample.output_hash,
             'previous_hash': previous_hash, 'parsed_fields': sample.parsed_fields,
             'changed_fields': changed_fields,
             'before': summarize_output(previous_output),
             'after': summarize_output(sample.output),
-        }
-        with self._lock:
-            self._events.append(event)
-        if self.recorder:
-            self.recorder.add_event(event)
-        return event
+        })
 
     def _store_sample(self, sample):
         with self._lock:
@@ -182,6 +205,8 @@ class TelnetSampler:
                 sample, previous_hash, previous_output, previous_fields = (
                     self._build_sample(command, output)
                 )
+                if previous_fields is None:
+                    self._emit_initial_event(sample)
                 if sample.changed:
                     self._emit_change_event(
                         sample, previous_hash, previous_output, previous_fields,
@@ -231,7 +256,6 @@ class TelnetSampler:
 
 def _run_cli(args):
     from .recorder import MonitorRecorder
-
     if not args.cmd:
         raise SystemExit('至少需要一条 --cmd')
     config = TelnetConfig(
@@ -251,9 +275,12 @@ def _run_cli(args):
         config, recorder=recorder, extractors=parse_extract_specs(args.extract),
     )
     try:
-        rows = sampler.run_once() if args.duration <= 0 else (
-            sampler.start() or time.sleep(args.duration) or sampler.samples()
-        )
+        if args.duration <= 0:
+            rows = sampler.run_once()
+        else:
+            sampler.start()
+            time.sleep(args.duration)
+            rows = sampler.samples()
     finally:
         sampler.stop()
         if recorder:
@@ -267,20 +294,20 @@ def _run_cli(args):
 
 def main():
     p = argparse.ArgumentParser(description='telnet 状态采样与变化检测')
-    p.add_argument('--host', required=True)
-    p.add_argument('--port', type=int, default=23)
-    p.add_argument('--username', default='')
-    p.add_argument('--password', default='')
-    p.add_argument('--prompt', default='#')
-    p.add_argument('--cmd', action='append', default=[], help='可重复指定多条命令')
-    p.add_argument('--interval', type=float, default=3.0)
-    p.add_argument('--duration', type=float, default=0.0, help='0 表示只跑一轮')
-    p.add_argument('--timeout', type=float, default=10.0)
-    p.add_argument('--csv', default='')
-    p.add_argument('--extract', action='append', default=[], help='name=regex')
-    p.add_argument('--change-field', action='append', default=[],
-                   help='仅这些字段变化时记 state_change，如 tx_ant')
-    p.add_argument('--strict', action='store_true')
+    add = p.add_argument
+    add('--host', required=True)
+    add('--port', type=int, default=23)
+    add('--username', default='')
+    add('--password', default='')
+    add('--prompt', default='#')
+    add('--cmd', action='append', default=[])
+    add('--interval', type=float, default=3.0)
+    add('--duration', type=float, default=0.0)
+    add('--timeout', type=float, default=10.0)
+    add('--csv', default='')
+    add('--extract', action='append', default=[])
+    add('--change-field', action='append', default=[])
+    add('--strict', action='store_true')
     return _run_cli(p.parse_args())
 
 
