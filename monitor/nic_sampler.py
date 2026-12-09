@@ -3,13 +3,14 @@ import argparse
 import csv
 import json
 import os
-import re
 import subprocess
 import sys
 import threading
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime
+
+from .wlan_select import parse_netsh_wlan_interfaces
 
 
 @dataclass
@@ -37,95 +38,6 @@ class NicSample:
         row['link_tx_mbps'] = '' if self.link_tx_mbps is None else f'{self.link_tx_mbps:.1f}'
         row['link_rx_mbps'] = '' if self.link_rx_mbps is None else f'{self.link_rx_mbps:.1f}'
         return row
-
-
-_SIGNAL_RE = re.compile(r'(-?\d+(?:\.\d+)?)\s*%?')
-_NUMBER_RE = re.compile(r'(-?\d+(?:\.\d+)?)')
-
-
-def _to_float(value):
-    if value is None:
-        return None
-    match = _NUMBER_RE.search(str(value))
-    return float(match.group(1)) if match else None
-
-
-def _to_int(value):
-    number = _to_float(value)
-    return int(number) if number is not None else None
-
-
-def _band_from_channel(channel):
-    if channel is None:
-        return ''
-    if 1 <= channel <= 14:
-        return '2.4G'
-    if 32 <= channel <= 177:
-        return '5G'
-    if channel >= 1:
-        return '6G'
-    return ''
-
-
-def _lookup(items, *aliases):
-    for alias in aliases:
-        if alias in items:
-            return items[alias]
-    return ''
-
-
-def parse_netsh_wlan_interfaces(output):
-    """解析 netsh wlan show interfaces 的输出，兼容中英文格式。"""
-    items = {}
-    for raw_line in output.splitlines():
-        line = raw_line.strip()
-        if not line or ':' not in line:
-            continue
-        key, value = line.split(':', 1)
-        key = key.strip().lower().replace('（', '(').replace('）', ')').replace(' ', '')
-        value = value.strip()
-        if key:
-            items[key] = value
-
-    signal_raw = _lookup(items, 'signal', '信号')
-    signal_match = _SIGNAL_RE.search(signal_raw) if signal_raw else None
-    signal_pct = float(signal_match.group(1)) if signal_match else None
-
-    channel = _to_int(_lookup(items, 'channel', '信道'))
-    band = _lookup(items, 'band', '频段')
-    if not band:
-        band = _band_from_channel(channel)
-
-    rssi_dbm = None
-    rssi_source = ''
-    if signal_pct is not None:
-        # Windows 只给百分比时，用常见经验公式估算 dBm。
-        rssi_dbm = signal_pct / 2.0 - 100.0
-        rssi_source = 'estimated_from_signal_pct'
-
-    tx_rate = _to_float(_lookup(
-        items,
-        'transmitrate(mbps)', 'transmitrate', '传输速率(mbps)', '传输速率',
-    ))
-    rx_rate = _to_float(_lookup(
-        items,
-        'receiverate(mbps)', 'receiverate', '接收速率(mbps)', '接收速率',
-    ))
-
-    return {
-        'interface': _lookup(items, 'interfacename', '接口名称', 'name', '名称'),
-        'state': _lookup(items, 'state', '状态'),
-        'ssid': _lookup(items, 'ssid'),
-        'bssid': _lookup(items, 'bssid', 'ap bssid'),
-        'signal_pct': signal_pct,
-        'rssi_dbm': rssi_dbm,
-        'rssi_source': rssi_source,
-        'channel': channel,
-        'band': band,
-        'link_tx_mbps': tx_rate,
-        'link_rx_mbps': rx_rate,
-        'radio_type': _lookup(items, 'radiotype', '无线电类型'),
-    }
 
 
 def _decode_output(raw):
@@ -158,9 +70,11 @@ class NicSampler:
     """后台采集网卡状态。command_runner 可注入，便于离线测试。"""
 
     def __init__(self, interval=1.0, command_runner=None, dbm_provider=None,
-                 use_wlanapi=True):
+                 use_wlanapi=True, preferred_ssid='', preferred_interface=''):
         self.interval = max(0.1, float(interval))
         self.command_runner = command_runner or _run_netsh
+        self.preferred_ssid = preferred_ssid or ''
+        self.preferred_interface = preferred_interface or ''
         self._owns_dbm_provider = False
         if dbm_provider is None and use_wlanapi:
             from .wlan_api import default_provider
@@ -177,26 +91,37 @@ class NicSampler:
         output = self.command_runner()
         if not output:
             return None
-        parsed = parse_netsh_wlan_interfaces(output)
+        parsed = parse_netsh_wlan_interfaces(
+            output,
+            preferred_ssid=self.preferred_ssid,
+            preferred_interface=self.preferred_interface,
+        )
         if not any(parsed.get(key) for key in ('ssid', 'bssid', 'interface', 'state')):
             return None
 
         if self.dbm_provider:
             try:
+                description = parsed.get('description') or parsed.get('interface') or ''
+                if hasattr(self.dbm_provider, 'interface_description'):
+                    self.dbm_provider.interface_description = description
                 dbm_info = self.dbm_provider(parsed.get('ssid', '')) or {}
                 if dbm_info.get('rssi_dbm') is not None:
                     parsed['rssi_dbm'] = float(dbm_info['rssi_dbm'])
-                    parsed['rssi_source'] = dbm_info.get('rssi_source', 'pywifi')
+                    parsed['rssi_source'] = dbm_info.get('rssi_source', 'wlanapi')
                     if dbm_info.get('bssid'):
                         parsed['bssid'] = dbm_info['bssid']
             except Exception:
                 pass
 
         now = time.time()
+        sample_fields = {
+            key: parsed.get(key) for key in NicSample.__dataclass_fields__
+            if key not in ('timestamp', 'epoch')
+        }
         return NicSample(
             timestamp=datetime.fromtimestamp(now).isoformat(timespec='milliseconds'),
             epoch=now,
-            **parsed,
+            **sample_fields,
         )
 
     def start(self):
@@ -246,7 +171,11 @@ class NicSampler:
 
 
 def _cmd_once(args):
-    sampler = NicSampler(interval=args.interval)
+    sampler = NicSampler(
+        interval=args.interval,
+        preferred_ssid=args.ssid,
+        preferred_interface=args.interface,
+    )
     if args.once:
         sample = sampler.sample()
         print(json.dumps(asdict(sample) if sample else {}, ensure_ascii=False, indent=2))
@@ -275,6 +204,8 @@ def main():
     parser.add_argument('--duration', type=float, default=5.0)
     parser.add_argument('--csv', default='')
     parser.add_argument('--once', action='store_true')
+    parser.add_argument('--ssid', default='', help='按 SSID 选择无线网卡')
+    parser.add_argument('--interface', default='', help='按网卡名/描述选择')
     args = parser.parse_args()
     try:
         _cmd_once(args)

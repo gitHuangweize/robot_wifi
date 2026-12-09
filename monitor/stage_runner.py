@@ -63,7 +63,15 @@ class StageMonitorSession:
         self.meta = dict(meta or {})
         self.meta.setdefault('band', band)
         self.recorder = MonitorRecorder(output_dir, prefix)
-        self.nic = NicSampler(interval=nic_interval)
+        preferred_ssid = str(self.meta.get('ssid') or '').strip()
+        preferred_iface = str(
+            self.meta.get('nic_name') or self.meta.get('client_nic_name') or ''
+        ).strip()
+        self.nic = NicSampler(
+            interval=nic_interval,
+            preferred_ssid=preferred_ssid,
+            preferred_interface=preferred_iface,
+        )
         self.nic.subscribe(self.recorder.add_nic_sample)
         self.telnet = None
         self.png_path = os.path.join(output_dir, f'{prefix}_monitor.png')

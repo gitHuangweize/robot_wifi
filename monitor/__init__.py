@@ -17,9 +17,12 @@ __all__ = [
 
 
 def __getattr__(name):
-    if name in ('NicSample', 'NicSampler', 'parse_netsh_wlan_interfaces'):
+    if name in ('NicSample', 'NicSampler'):
         from . import nic_sampler
         return getattr(nic_sampler, name)
+    if name == 'parse_netsh_wlan_interfaces':
+        from .wlan_select import parse_netsh_wlan_interfaces
+        return parse_netsh_wlan_interfaces
     if name == 'MonitorRecorder':
         from . import recorder
         return recorder.MonitorRecorder
