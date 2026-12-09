@@ -17,6 +17,8 @@ from mylib.skip_robot_util import (
     normalize_skip_point,
     resolve_skip_robot_poi_lists,
 )
+from mylib.iperf_direction_util import direction_label, resolve_iperf_directions
+from mylib.iperf_result_util import iperf_log_has_final_summary, parse_sum_receiver_mbps
 from mylib.text_file_util import read_text_file
 
 sheetName = '打流结果'
@@ -285,6 +287,8 @@ class robot_wifi(MyFrame):
                     'round': try_index,
                     'stage': stage,
                     'device': device,
+                    'ssid': getattr(self, 'ssid', '') or self.iperf_test_dic.get('测试SSID', ''),
+                    'client_nic_name': getattr(self, 'client_nic_name', ''),
                     'antenna_scheme': getattr(self, 'current_antenna_scheme', '') or stage,
                     'negotiated_mbps': self.iperf_test_dic.get('网卡协商速率(Mbps)', ''),
                 },
@@ -460,6 +464,24 @@ class robot_wifi(MyFrame):
         except Exception:
             point = getattr(self, 'skip_robot_point', '工位点')
         self.skip_robot_point = normalize_skip_point(point)
+
+    def _sync_iperf_directions(self):
+        enable_rx = True
+        enable_tx = True
+        try:
+            enable_rx = self.checkBox_iperf_rx.IsChecked()
+            enable_tx = self.checkBox_iperf_tx.IsChecked()
+        except Exception:
+            enable_rx = bool(getattr(self, 'iperf_rx_enable', True))
+            enable_tx = bool(getattr(self, 'iperf_tx_enable', True))
+        self.iperf_rx_enable = enable_rx
+        self.iperf_tx_enable = enable_tx
+        self.iperf_directions = resolve_iperf_directions(enable_rx, enable_tx)
+
+    def _selected_iperf_directions(self, requested=''):
+        enable_rx = bool(getattr(self, 'iperf_rx_enable', True))
+        enable_tx = bool(getattr(self, 'iperf_tx_enable', True))
+        return resolve_iperf_directions(enable_rx, enable_tx, requested=requested)
 
     def _apply_skip_robot_poi_lists(self):
         """跳过机器人移动，但按界面点位清单模拟多点（便于汇总折线）。"""
@@ -1101,6 +1123,12 @@ class robot_wifi(MyFrame):
             print2(t)
             wx.MessageBox(t)
             return
+        self._sync_iperf_directions()
+        if self.is_iperf and not self.iperf_directions:
+            t = 'iperf 打流方向请至少勾选 RX 或 TX'
+            print2(t)
+            wx.MessageBox(t)
+            return
         xls_time = time.strftime('%y%m%d_%H%M%S')
         # 获取报告子目录
         self.report_subdir = self.text_report_subdir.GetValue()
@@ -1113,6 +1141,7 @@ class robot_wifi(MyFrame):
         if self.is_iperf:
             self.iperf_xlsName = f'{report_path}/iperf_report%s.xls' % xls_time
             print2('iperf打流日志文件路径', self.iperf_xlsName)
+            print2(f'iperf打流方向: {direction_label(self.iperf_directions)}')
         self.save_iperf_json = self.checkBox_save_iperf_json.IsChecked() and self.is_iperf
         self._init_iperf_json_capture(report_path, xls_time, mode='point')
         self._init_monitor_capture(report_path, xls_time, mode='point')
@@ -1208,6 +1237,8 @@ class robot_wifi(MyFrame):
             'server_port' :self.remote_port,
             'iperf_args' : self.iperf_args,
             'save_iperf_json': ['1' if self.checkBox_save_iperf_json.IsChecked() else '0'][0],
+            'iperf_rx': ['1' if self.checkBox_iperf_rx.IsChecked() else '0'][0],
+            'iperf_tx': ['1' if self.checkBox_iperf_tx.IsChecked() else '0'][0],
             'telnet_enable': ['1' if self.checkBox_telnet_enable.IsChecked() else '0'][0],
             'telnet_host': self.text_telnet_host.GetValue().strip(),
             'telnet_port': self.text_telnet_port.GetValue().strip(),
@@ -1675,6 +1706,7 @@ class robot_wifi(MyFrame):
         self.iperf_port = self.text_iperf_port.GetValue()
         self.iperf_args = self.text_iperf_args.GetValue()
         self.save_iperf_json = self.checkBox_save_iperf_json.IsChecked()
+        self._sync_iperf_directions()
         self.server_PC = self.text_server_PC.GetValue()
         self.infinite_loop = self.checkBox_infinite_loop.IsChecked()
 
@@ -1710,6 +1742,8 @@ class robot_wifi(MyFrame):
             'server_port': self.remote_port,
             'iperf_args': self.iperf_args,
             'save_iperf_json': ['1' if self.checkBox_save_iperf_json.IsChecked() else '0'][0],
+            'iperf_rx': ['1' if self.checkBox_iperf_rx.IsChecked() else '0'][0],
+            'iperf_tx': ['1' if self.checkBox_iperf_tx.IsChecked() else '0'][0],
             'roaming_speed': self.roaming_speed,
             'iperf_test_num': self.iperf_test_num,
             'room_test_pois': self.room_test_pois,
@@ -2539,52 +2573,41 @@ class robot_wifi(MyFrame):
             # ============== 1. 开始ping测试 ==============
             print2('启动ping测试...')
             self.ping_test_dic['ping开始时间'] = time.strftime('%H:%M:%S')
-            # iperf+ping同时运行的分段
-            timeout_val = int(self.stream_time) * 2 + 50  # 两个方向+缓冲时间
+            directions = self._selected_iperf_directions(
+                getattr(self, 'current_test_direction', '') or '')
+            if not directions:
+                raise RuntimeError('未选择 iperf 打流方向')
             # self._execute_segment_ping("iperf测试", timeout=timeout_val)
             self._execute_segment_ping("iperf测试")
 
-
-            # ============== 2. 执行iperf测试（接收方向） ==============
             cmd = '-t %s ' % self.stream_time + self.iperf_args
-            print2('开始WIFI接收(上传)方向打流...')
-            s_rs = self._iperf_wifi_recept_combined(cmd, ping_obj2, try_index=1)
+            if 'rx' in directions:
+                print2('开始WIFI接收(上传)方向打流...')
+                s_rs = self._iperf_wifi_recept_combined(cmd, ping_obj2, try_index=1)
+                try:
+                    wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
+                    self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = wifi_recept
+                except Exception:
+                    print2('接收方向打流失败...')
+                    self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'打流失败{s_rs[-120:]}'
+                    ping_obj2.controller.stop_ping()
+                    return
 
-            try:
-                wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
-                self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = wifi_recept
-            except Exception as e:
-                print2('接收方向打流失败...')
-                self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'打流失败{s_rs[-120:]}'
+            if 'tx' in directions:
+                print2('开始WIFI发送(下载)方向打流...')
+                c_rs = self._iperf_wifi_send_combined(cmd, ping_obj2, try_index=1)
+                try:
+                    wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')
+                    self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = wifi_send
+                except Exception:
+                    print2('发送方向打流失败...')
+                    self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'打流失败{c_rs[-120:]}'
 
-                # 停止ping测试
-                ping_obj2.controller.stop_ping()
-                return
-
-            # ============== 3. 执行iperf测试（发送方向） ==============
-            print2('开始WIFI发送(下载)方向打流...')
-            c_rs = self._iperf_wifi_send_combined(cmd, ping_obj2, try_index=1)
-
-            try:
-                wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')
-                self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = wifi_send
-            except Exception as e:
-                print2('发送方向打流失败...')
-                self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'打流失败{c_rs[-120:]}'
-
-            # ============== 4. 停止ping测试并获取结果 ==============
             print2('停止ping测试并获取结果...')
             self.ping_test_dic['ping结束时间'] = time.strftime('%H:%M:%S')
-            # ping_result = ping_obj2.stop_and_get_result()
             self._process_segment_ping_result("分段（iperf测试）")
-
-            # 处理ping结果
-            # self._process_ping_result_for_cycle(ping_result, test_cycle_num)
-
-            # ============== 5. 写入iperf结果到Excel ==============
             self._write_xls()
             self._update_stage_summary_if_needed(test_cycle_num)
-
             print2(f'第{test_cycle_num}次测试完成（iperf+ping）')
 
         except Exception as e:
@@ -2691,7 +2714,7 @@ class robot_wifi(MyFrame):
             # 根据是否与iperf同时测试决定ping时间
             if self.is_iperf:
                 # 同时测试模式：ping时间 = iperf总时间
-                ping_duration = int(self.stream_time) * 2 + 50  # 两个方向+缓冲时间
+                ping_duration = int(self.stream_time) * max(1, len(self._selected_iperf_directions())) + 50
                 print2(f'同时测试模式：ping将运行{ping_duration}秒（跟随iperf时间）')
             else:
                 # 单独ping测试模式：使用UI输入的时间
@@ -2763,7 +2786,7 @@ class robot_wifi(MyFrame):
             self._execute_stage_cycle_with_optional_telnet(test_cycle_num, display_name)
             return
 
-        for direction in ['rx', 'tx']:
+        for direction in self._selected_iperf_directions():
             self._run_single_test_stage(test_cycle_num, display_name, '原始', direction)
             if not self.telnet_config.get('enabled'):
                 continue
@@ -2947,7 +2970,8 @@ class robot_wifi(MyFrame):
             print2(f'第{test_cycle_num}次：开始{stage_name}阶段 ping和iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
             self._execute_combined_iperf_ping(test_cycle_num, display_name)
         elif self.is_iperf:
-            direction_text = direction or 'rx+tx'
+            run_dirs = self._selected_iperf_directions(direction)
+            direction_text = direction or direction_label(run_dirs)
             print2(f'第{test_cycle_num}次：开始{stage_name}阶段 {direction_text} 单独iperf测试，频段: {self.iperf_test_dic.get("频段", "未知")}')
             self._iperf_test(self.ssid_text, direction)
             self._update_stage_summary_if_needed(test_cycle_num)
@@ -3213,20 +3237,13 @@ class robot_wifi(MyFrame):
         self._write_xls()
 
     def _get_wifi_rs_num(self, rs, str1='wifi打流速率为'):
-        rs = rs.split('- - - - - - - - - - - - - - - - - - - - - - - - -')[-1]
-        try:
-            a = re.findall('SUM(.*?)Mbits/sec\\s*receiver', rs)[0].split()[-1]
-        except:
-            try:
-                a = re.findall('SUM(.*?)Kbits/sec\\s*receiver', rs)[0].split()[-1]
-                a = '%.3f' % (float(a) / 1000)
-            except:
-                try:
-                    a = re.findall('SUM(.*?)bits/sec\\s*receiver', rs)[0].split()[-1]
-                    a = '%.3f' % (float(a) / 1000 / 1000)
-                except:
-                    a = re.findall('SUM(.*?)Gbits/sec\\s*receiver', rs)[0].split()[-1]
-                    a = '%.f' % (float(a) * 1000)
+        mbps = parse_sum_receiver_mbps(rs)
+        if mbps is None:
+            raise ValueError('未解析到 SUM receiver 速率')
+        if mbps >= 100:
+            a = '%.f' % mbps
+        else:
+            a = '%.3f' % mbps
         print2(f'{str1} {a} Mbits/sec')
         return a
 
@@ -3453,35 +3470,33 @@ class robot_wifi(MyFrame):
     def get_iperf_rs_list(self):
         return self.ipe_c.rs_list
 
-    def check_value_stable(self,get_value_func, timeout=30):
-        """
-        检查一个值是否稳定
-        get_value_func: 获取值的函数
-        timeout: 总超时时间（秒）
-        返回值: True表示值已稳定，False表示超时
-        """
-        print2(f'开始打流，最多等待{timeout+5}秒')
+    def check_value_stable(self, get_value_func, timeout=30):
+        """等待本机 iperf 客户端真正结束，再取完整日志。"""
+        timeout = max(5, int(timeout))
+        print2(f'等待打流结束，最多{timeout}秒')
+        th = getattr(self, 'iperf_c_th', None)
+        if th is not None:
+            th.join(timeout=float(timeout))
+            # 再留 1 秒，避免最后几行还没进 rs_list
+            self.sleep1(1)
+            rows = len(get_value_func() or [])
+            if th.is_alive():
+                print2(f'等待 iperf 客户端超时，当前日志行数 {rows}')
+                return False
+            text = ''.join(get_value_func() or [])
+            print2(f'iperf 客户端已结束，日志行数 {rows}')
+            if not iperf_log_has_final_summary(text):
+                print2('警告：日志中未见最终 receiver/sender 汇总')
+            return True
+        # 无客户端线程时，退化为等待最终汇总关键字
         start_time = time.time()
-        last_value = None
-        unchanged_count = 0
-
         while time.time() - start_time < timeout:
-            self.sleep1(3)  # 每次检查间隔0.1秒
-            current_value = get_value_func()
-            print2('unchanged_count',unchanged_count,len(current_value))
-            # if last_value == current_value:
-            if len(current_value)>5:
-                unchanged_count += 1
-            else:
-                unchanged_count = 0
-                last_value = current_value
-
-            # 连续5次没变化就退出
-            if unchanged_count >= 1:
-                print2(f"值已稳定: {current_value}")
+            text = ''.join(get_value_func() or [])
+            if iperf_log_has_final_summary(text):
+                print2('已捕获 iperf 最终汇总')
                 return True
-
-        print2("超时")
+            self.sleep1(1)
+        print2('等待打流超时')
         return False
 
     def _iperf_wifi_recept(self, cmd, str1='第一次', try_index=1):
@@ -3563,11 +3578,15 @@ class robot_wifi(MyFrame):
 
     def _iperf_test_normal(self, text, direction=''):
         cmd = '-t %s ' % self.stream_time + self.iperf_args
-        if direction in ['', 'rx']:
+        directions = self._selected_iperf_directions(direction)
+        if not directions:
+            print2('未选择 iperf 打流方向，跳过')
+            return
+        if 'rx' in directions:
             s_rs = self._iperf_wifi_recept(cmd, try_index=1)
             try:
                 wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
-            except:
+            except Exception:
                 print2('打流结果异常，开始检查并重试')
                 cur_conn_wifi_name = self.check_cur_wifi_name()
                 if cur_conn_wifi_name == self.ssid:
@@ -3579,16 +3598,16 @@ class robot_wifi(MyFrame):
                 s_rs = self._iperf_wifi_recept(cmd, '第二次', try_index=2)
                 try:
                     wifi_recept = self._get_wifi_rs_num(s_rs, 'WIFI接收(上传)速率为')
-                except:
+                except Exception:
                     print2('打流失败')
                     self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = f'打流失败{s_rs[-120:]}'
-                    if direction == '':
+                    if 'tx' in directions:
                         self.iperf_test_dic['WIFI发送(下载)(Mbps)'] = f'打流失败{s_rs[-120:]}'
                     self._write_xls()
                     return
             self.iperf_test_dic['WIFI接收(上传)(Mbps)'] = wifi_recept
 
-        if direction in ['', 'tx']:
+        if 'tx' in directions:
             c_rs = self._iperf_wifi_send(cmd, try_index=1)
             try:
                 wifi_send = self._get_wifi_rs_num(c_rs, 'WIFI发送(下载)速率为')

@@ -79,6 +79,8 @@ _init_defaults = {
     'roaming_speed': '10M',
     'skip_robot': '0',
     'skip_robot_point': '工位点',
+    'iperf_rx': '1',
+    'iperf_tx': '1',
 }
 for _key, _value in _init_defaults.items():
     globals().setdefault(_key, _value)
@@ -87,7 +89,8 @@ for _key, _value in _init_defaults.items():
 class MyFrame(wx.Frame):
 
     def __init__(self, parent):
-        wx.Frame.__init__(self, parent, id=wx.ID_ANY, title=u"robot wifi 260522 hhh", pos=wx.DefaultPosition,
+        from mylib.app_version import get_window_title
+        wx.Frame.__init__(self, parent, id=wx.ID_ANY, title=get_window_title(), pos=wx.DefaultPosition,
                           size=wx.Size(1000, 750), style=wx.DEFAULT_FRAME_STYLE | wx.TAB_TRAVERSAL)
 
         self.SetSizeHints(wx.DefaultSize, wx.DefaultSize)
@@ -677,6 +680,12 @@ class MyFrame(wx.Frame):
                                                     wx.DefaultSize, 0)
         tmp = [True if save_iperf_json == '1' else False]
         self.checkBox_save_iperf_json.SetValue(tmp[0])
+        self.checkBox_iperf_rx = wx.CheckBox(
+            self.m_panel4, wx.ID_ANY, u"RX 接收(上传)", wx.DefaultPosition, wx.DefaultSize, 0)
+        self.checkBox_iperf_rx.SetValue(True if str(iperf_rx) == '1' else False)
+        self.checkBox_iperf_tx = wx.CheckBox(
+            self.m_panel4, wx.ID_ANY, u"TX 发送(下载)", wx.DefaultPosition, wx.DefaultSize, 0)
+        self.checkBox_iperf_tx.SetValue(True if str(iperf_tx) == '1' else False)
         self.text_ping_time = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"30", wx.DefaultPosition, wx.Size(90, -1), 0)
         self.text_ping_time.SetHint('仅单独 ping 时使用')
         self.text_segment_ping_params = wx.TextCtrl(self.m_panel4, wx.ID_ANY, u"%s" % segment_ping_params,
@@ -692,7 +701,13 @@ class MyFrame(wx.Frame):
         add_field(strategy_grid, u"漫游打流速率", self.text_roaming_speed)
         add_field(strategy_grid, u"测试点打流次数", self.text_iperf_test_num)
         strategy_section.Add(strategy_grid, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
-        strategy_section.Add(self.checkBox_save_iperf_json, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        direction_row = wx.BoxSizer(wx.HORIZONTAL)
+        direction_row.Add(wx.StaticText(self.m_panel4, wx.ID_ANY, u"打流方向"), 0,
+                          wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
+        direction_row.Add(self.checkBox_iperf_rx, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 12)
+        direction_row.Add(self.checkBox_iperf_tx, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 12)
+        direction_row.Add(self.checkBox_save_iperf_json, 0, wx.ALIGN_CENTER_VERTICAL, 0)
+        strategy_section.Add(direction_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
 
         self.m_staticText_ping_time = wx.StaticText(self.m_panel4, wx.ID_ANY, u"单独 ping 时间(s)",
                                                     wx.DefaultPosition, wx.Size(110, -1), 0)
