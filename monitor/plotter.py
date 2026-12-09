@@ -7,10 +7,11 @@ import argparse
 import csv
 import json
 import os
-from datetime import datetime
 from typing import List, Optional, Sequence
 
 from .link_rate import link_rate_series, resolve_negotiated_mbps
+from .plot_events import draw_event_lines
+from .plot_stats import throughput_avg_max, title_with_thr_stats
 
 
 def _as_dict(item):
@@ -31,19 +32,6 @@ def _to_float(value):
     try:
         return float(value)
     except (TypeError, ValueError):
-        return None
-
-
-def _parse_event_epoch(event):
-    epoch = _to_float(event.get('epoch'))
-    if epoch is not None:
-        return epoch
-    text = event.get('timestamp') or ''
-    if not text:
-        return None
-    try:
-        return datetime.fromisoformat(text.replace('Z', '+00:00')).timestamp()
-    except ValueError:
         return None
 
 
@@ -93,27 +81,6 @@ def detect_roam_events(nic_samples: Sequence) -> List[dict]:
         if bssid:
             previous = bssid
     return events
-
-
-def _event_label(event):
-    event_type = event.get('type') or 'event'
-    changed = event.get('changed_fields') or {}
-    parsed = event.get('parsed_fields') or {}
-    if event_type == 'antenna_initial':
-        parts = [f'{k}={parsed.get(k, "")}' for k in ('tx_ant', 'rx_ant') if parsed.get(k)]
-        return '初始天线 ' + ','.join(parts) if parts else '初始天线'
-    if 'tx_ant' in changed or 'rx_ant' in changed:
-        parts = []
-        for key in ('tx_ant', 'rx_ant'):
-            if key in changed:
-                parts.append(
-                    f"{key}:{changed[key].get('before')}→{changed[key].get('after')}"
-                )
-        return '天线 ' + ','.join(parts)
-    if event_type == 'roam' or 'bssid' in changed:
-        detail = changed.get('bssid') or {}
-        return f"漫游 {detail.get('before', '')}→{detail.get('after', '')}".strip()
-    return event_type
 
 
 def _load_nic_csv(path):
@@ -186,8 +153,20 @@ class MonitorPlotter:
         fig, ax_thr = plt.subplots(figsize=(12, 5))
         ax_rssi = ax_thr.twinx()
 
+        avg_mbps, max_mbps = throughput_avg_max(thr_y)
         if thr_x:
             ax_thr.plot(thr_x, thr_y, color='#1f77b4', linewidth=1.8, label='吞吐 Mbps')
+        if avg_mbps is not None:
+            ax_thr.axhline(
+                y=avg_mbps, color='#1f77b4', linestyle=':', linewidth=1.3,
+                alpha=0.7, label=f'平均 {avg_mbps:.1f}',
+            )
+        if max_mbps is not None and thr_x:
+            max_i = thr_y.index(max_mbps)
+            ax_thr.scatter(
+                [thr_x[max_i]], [max_mbps], color='#1f77b4', s=36, zorder=5,
+                label=f'最大 {max_mbps:.1f}',
+            )
         if link_points:
             ax_thr.plot(
                 [p[0] for p in link_points], [p[1] for p in link_points],
@@ -202,11 +181,11 @@ class MonitorPlotter:
         if rssi_x:
             ax_rssi.plot(rssi_x, rssi_y, color='#d62728', linewidth=1.4, label='RSSI dBm')
 
-        self._draw_event_lines(ax_thr, plot_events, base_t0)
+        draw_event_lines(ax_thr, plot_events, base_t0)
         ax_thr.set_xlabel('相对时间 (s)')
         ax_thr.set_ylabel('吞吐 (Mbps)', color='#1f77b4')
         ax_rssi.set_ylabel('RSSI (dBm)', color='#d62728')
-        ax_thr.set_title(title)
+        ax_thr.set_title(title_with_thr_stats(title, avg_mbps, max_mbps))
         ax_thr.grid(True, alpha=0.25)
 
         handles1, labels1 = ax_thr.get_legend_handles_labels()
@@ -219,38 +198,6 @@ class MonitorPlotter:
         fig.savefig(output_path, dpi=160, bbox_inches='tight', facecolor='white')
         plt.close(fig)
         return output_path
-
-    def _draw_event_lines(self, axis, events, base_t0):
-        colors = {
-            'antenna_initial': '#17becf',
-            'state_change': '#ff7f0e',
-            'roam': '#2ca02c',
-            'telnet_warning': '#7f7f7f',
-        }
-        used = set()
-        for event in events or []:
-            epoch = _parse_event_epoch(event)
-            if epoch is None:
-                continue
-            x = epoch - base_t0
-            event_type = event.get('type') or 'event'
-            if event_type == 'state_change':
-                changed = event.get('changed_fields') or {}
-                if changed and not any(k in changed for k in ('tx_ant', 'rx_ant', 'antenna')):
-                    continue
-            if event_type not in colors and event_type != 'event':
-                continue
-            color = colors.get(event_type, '#9467bd')
-            label = _event_label(event)
-            key = (round(x, 3), label)
-            if key in used:
-                continue
-            used.add(key)
-            axis.axvline(x=x, color=color, linestyle='--', linewidth=1.2, alpha=0.85)
-            axis.text(
-                x, 0.98, label, transform=axis.get_xaxis_transform(),
-                rotation=90, va='top', ha='right', fontsize=8, color=color,
-            )
 
 
 def _run_cli(args):
