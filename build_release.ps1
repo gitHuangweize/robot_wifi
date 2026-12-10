@@ -56,11 +56,13 @@ $hidden = @(
     'myiperf', 'mythread', 'oper_excel', 'oper_reg', 'oper_wifi', 'remote_client', 'remote_server',
     'handy_func', 'oper_robot', 'oper_telnet', 'oper_ping', 'oper_charts', 'check_battery', 'wifi_xml',
     'skip_robot_util', 'text_file_util', 'wifi_rssi_util', 'iperf_direction_util', 'iperf_result_util',
-    'app_version', '_build_version',
+    'nic_name_util', 'nic_ip_util', 'app_version', '_build_version',
     'tcp_client', 'tcp_ser', 'report_excel', 'wmi', 'pythoncom', 'win32com',
     'win32com.client', 'monitor', 'monitor.stage_runner', 'monitor.nic_sampler',
     'monitor.telnet_sampler', 'monitor.telnet_parse', 'monitor.plotter', 'monitor.plot_summary',
-    'monitor.summary_builder', 'monitor.recorder', 'monitor.link_rate', 'monitor.wlan_select',
+    'monitor.summary_builder', 'monitor.point_avg_table', 'monitor.antenna_usage_table',
+    'monitor.natural_sort',
+    'monitor.recorder', 'monitor.link_rate', 'monitor.wlan_select',
     'monitor.plot_stats', 'monitor.plot_events', 'unittest'
 )
 $hiddenArgs = @()
