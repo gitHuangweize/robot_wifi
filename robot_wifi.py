@@ -947,23 +947,91 @@ class robot_wifi(MyFrame):
             print2(traceback.format_exc())
 
     def refresh_nic_client(self, event=''):
-        # 客户端要获取无线网卡
+        # 机器人机常见：WMI 慢/卡死或扫不到 USB；下拉框以 pywifi 为准（连接 WiFi 同源）
+        from mylib.nic_name_util import is_wireless_nic_name, pick_preferred_nic_index
+
         try:
             if event:
                 print2('%s...\n' % self.button_refresh_nic_client.GetLabel())
-            self.reg.get_nic_obj()
-            self.nic_name_client_d = self.reg.get_wireless_nic()
-            # print2('self.nic_name_client_l',self.nic_name_client_l)
-            self.choice_nic_name_client.Set(list(self.nic_name_client_d.keys())[::-1])
-            for i, v in enumerate(list(self.nic_name_client_d.keys())[::-1]):
-                if 'wifi7' in v.lower():
-                    self.choice_nic_name_client.SetSelection(i)
-                    return
-            self.choice_nic_name_client.SetSelection(0)
-        except:
-            print2(traceback.format_exc())
-        else:
+            pywifi_names = [
+                n for n in self._list_pywifi_nic_names() if is_wireless_nic_name(n)
+            ]
+            print2('pywifi网卡:', pywifi_names if pywifi_names else '(空)')
+            # 机器人机 WMI 易卡；pywifi 已有结果时不再等 WMI
+            wmi_names = []
+            if not pywifi_names:
+                wmi_names = self._list_wmi_wireless_names(timeout_sec=4)
+                print2('WMI无线网卡:', wmi_names if wmi_names else '(空)')
+            merged = []
+            for name in list(pywifi_names) + list(wmi_names):
+                if name and name not in merged:
+                    merged.append(name)
+            self.nic_name_client_d = {n: 0 for n in merged}
+            names = list(reversed(merged))
+            self._apply_client_nic_choices(names)
+            print2('无线网卡列表:', names if names else '(空)')
+            idx = pick_preferred_nic_index(names)
+            if idx >= 0:
+                self.choice_nic_name_client.SetSelection(idx)
+                print2('当前选中网卡:', names[idx])
+            elif event:
+                wx.MessageBox('未检测到无线网卡，请检查驱动或是否被禁用')
             print2('网卡已刷新')
+        except Exception:
+            print2(traceback.format_exc())
+            if event:
+                wx.MessageBox('刷新网卡失败，请看客户端日志')
+
+    def _apply_client_nic_choices(self, names):
+        """先组好列表再写入下拉，避免中途 Clear 后异常导致空白。"""
+        ctrl = self.choice_nic_name_client
+        ctrl.Clear()
+        for name in names or []:
+            ctrl.Append(name)
+
+    def _list_pywifi_nic_names(self):
+        """与 conn_wifi 相同来源，机器人上 Ugreen USB 走这条最稳。"""
+        try:
+            import pywifi
+            return [i._raw_obj.get('name', '') for i in pywifi.PyWiFi().interfaces()]
+        except Exception as e:
+            print2('读取 pywifi 网卡失败', e)
+            return []
+
+    def _list_wmi_wireless_names(self, timeout_sec=4):
+        """WMI 在部分机器人机上会卡住，超时则放弃，不影响下拉刷新。"""
+        import threading
+        try:
+            import pythoncom
+        except Exception as e:
+            print2('pythoncom 不可用，跳过 WMI', e)
+            return []
+
+        result = {'names': [], 'error': None}
+
+        def worker():
+            try:
+                pythoncom.CoInitialize()
+                self.reg.get_nic_obj(physical_only=False)
+                result['names'] = list((self.reg.get_wireless_nic() or {}).keys())
+            except Exception as e:
+                result['error'] = e
+            finally:
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
+
+        th = threading.Thread(target=worker, daemon=True)
+        th.start()
+        th.join(max(1, int(timeout_sec)))
+        if th.is_alive():
+            print2(f'WMI刷新超时({timeout_sec}s)，仅使用 pywifi 列表')
+            return []
+        if result['error']:
+            print2('WMI刷新网卡失败', result['error'])
+            return []
+        return result['names']
 
     def clear_log(self, event):
         self.text_log.SetValue('')
@@ -1061,6 +1129,7 @@ class robot_wifi(MyFrame):
         self.client_nic_name = self.choice_nic_name_client.GetValue()
         self.han.data_d['desc'] = self.client_nic_name
         # print2('lclclclclc', self.client_nic_name)
+        self.reg.get_nic_obj(physical_only=False)
         self.reg.set_nic_desc(self.client_nic_name)
         self.reg.get_nic_depend_desc()
         try:
@@ -1070,8 +1139,12 @@ class robot_wifi(MyFrame):
             print2(t)
             raise Exception(t)
         if not self.iperf_c_ip:
-            t = '%s 网卡找不到和%s同网段的ip，请配置静态ip后刷新网卡再执行' % (self.choice_nic_name_client.GetValue(),
-                                                                              self.onu_ip)
+            seen = getattr(self.reg.nicConfig, 'IPAddress', None) if getattr(self.reg, 'nicConfig', None) else None
+            seg = '.'.join(str(self.onu_ip).split('.')[:3]) + '.x'
+            t = (
+                '%s 网卡找不到和%s同网段的ip。WMI地址=%s。'
+                '请确认该网卡 IPv4 为 %s，管理员权限运行后重试'
+            ) % (self.choice_nic_name_client.GetValue(), self.onu_ip, seen, seg)
             raise Exception(t)
         self.infinite_loop = self.checkBox_infinite_loop.IsChecked()
         self.returnBatteryPercentage = self.text_returnBatteryPercentage.GetValue()
@@ -1555,6 +1628,10 @@ class robot_wifi(MyFrame):
                 t += f"\n监控对比汇总图：{monitor_summary['summary_png']}"
             if monitor_summary.get('summary_csv'):
                 t += f"\n监控对比汇总表：{monitor_summary['summary_csv']}"
+            if monitor_summary.get('point_avg_csv'):
+                t += f"\n点位平均速率表：{monitor_summary['point_avg_csv']}"
+            if monitor_summary.get('antenna_usage_csv'):
+                t += f"\n天线学习使用表：{monitor_summary['antenna_usage_csv']}"
             print2(t)
             print2(t)
         if self.is_ping:
@@ -1644,8 +1721,9 @@ class robot_wifi(MyFrame):
         self.han.data_d['desc'] = self.client_nic_name
         self.han.wi.set_nic(self.client_nic_name)
         self.han.connect_reg()
-
-
+        self.han.reg.get_nic_obj(physical_only=False)
+        self.han.reg.set_nic_desc(self.client_nic_name)
+        self.han.reg.get_nic_depend_desc()
 
         # 获取iperf客户端IP
         try:
@@ -1881,6 +1959,10 @@ class robot_wifi(MyFrame):
             t += f"\n监控对比汇总图：{monitor_summary['summary_png']}"
         if monitor_summary.get('summary_csv'):
             t += f"\n监控对比汇总表：{monitor_summary['summary_csv']}"
+        if monitor_summary.get('point_avg_csv'):
+            t += f"\n点位平均速率表：{monitor_summary['point_avg_csv']}"
+        if monitor_summary.get('antenna_usage_csv'):
+            t += f"\n天线学习使用表：{monitor_summary['antenna_usage_csv']}"
         print2(t)
         if not self.stop_tag:
             if self.checkBox_gohome.IsChecked():
