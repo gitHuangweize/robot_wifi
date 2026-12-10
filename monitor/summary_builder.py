@@ -7,7 +7,10 @@ import json
 import os
 from typing import Dict, List, Optional, Sequence
 
+from .natural_sort import natural_sort_key
 from .plotter import _load_events, _load_iperf_json, _load_nic_csv
+from .antenna_usage_table import write_antenna_detail_csv, write_antenna_usage_csv
+from .point_avg_table import write_point_avg_csv
 from .plot_summary import (
     plot_summary_overview,
     series_label,
@@ -27,7 +30,7 @@ def discover_monitor_prefixes(monitor_dir: str) -> List[str]:
     prefixes = []
     if not monitor_dir or not os.path.isdir(monitor_dir):
         return prefixes
-    for name in sorted(os.listdir(monitor_dir)):
+    for name in sorted(os.listdir(monitor_dir), key=natural_sort_key):
         if not name.endswith('_monitor.csv'):
             continue
         prefixes.append(name[: -len('_monitor.csv')])
@@ -95,6 +98,15 @@ def build_monitor_dir_summary(
     if not runs:
         return {}
     all_rows = summarize_runs(runs)
+    all_rows = sorted(
+        all_rows,
+        key=lambda row: (
+            natural_sort_key(row.get('point', '')),
+            str(row.get('stage') or ''),
+            str(row.get('direction') or ''),
+            str(row.get('device') or ''),
+        ),
+    )
     plot_rows = filter_compare_rows(all_rows) or all_rows
     summary_csv = write_summary_csv(
         all_rows, os.path.join(monitor_dir, f'{prefix}_summary.csv'),
@@ -109,11 +121,40 @@ def build_monitor_dir_summary(
         os.path.join(monitor_dir, f'{prefix}_summary.png'),
         title=chart_title,
     )
+    point_avg_csv = write_point_avg_csv(
+        plot_rows,
+        os.path.join(monitor_dir, f'{prefix}_point_avg.csv'),
+    )
+    antenna_usage_csv = write_antenna_usage_csv(
+        plot_rows,
+        os.path.join(monitor_dir, f'{prefix}_antenna_usage.csv'),
+    )
+    antenna_detail_csv = write_antenna_detail_csv(
+        plot_rows,
+        os.path.join(monitor_dir, f'{prefix}_antenna_detail.csv'),
+    )
+    point_avg_files = {'all': point_avg_csv}
+    directions = sorted({
+        str(row.get('direction') or '').lower()
+        for row in plot_rows
+        if str(row.get('direction') or '').strip()
+    })
+    if len(directions) > 1:
+        for direction in directions:
+            point_avg_files[direction] = write_point_avg_csv(
+                plot_rows,
+                os.path.join(monitor_dir, f'{prefix}_point_avg_{direction}.csv'),
+                direction=direction,
+            )
     return {
         'runs': len(runs),
         'series': labels,
         'summary_csv': summary_csv,
         'summary_json': summary_json,
         'summary_png': summary_png,
+        'point_avg_csv': point_avg_csv,
+        'point_avg_files': point_avg_files,
+        'antenna_usage_csv': antenna_usage_csv,
+        'antenna_detail_csv': antenna_detail_csv,
         'monitor_dir': os.path.abspath(monitor_dir),
     }
