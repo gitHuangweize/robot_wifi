@@ -54,21 +54,18 @@ nic_path = r"SYSTEM\ControlSet001\Control\Class\{4d36e972-e325-11ce-bfc1-08002be
 class oper_reg():
     # def __init__(self):
     #     self.get_nic_obj()
-    def get_nic_obj(self,NetEnabled=False):
-        '''IPEnabled=True'''
+    def get_nic_obj(self, NetEnabled=False, physical_only=True):
+        '''IPEnabled=True。physical_only=False 时包含 USB 无线（常为 PhysicalAdapter=False）。'''
         pythoncom.CoInitialize()
         w = wmi.WMI()
         if NetEnabled:
-            self._Nics = w.Win32_NetworkAdapter(PhysicalAdapter=True,NetEnabled=True)
+            self._Nics = w.Win32_NetworkAdapter(PhysicalAdapter=True, NetEnabled=True)
+        elif physical_only:
+            # NetEnabled=True 时无线网卡常显示未 enable，故默认不按 NetEnabled 过滤
+            self._Nics = w.Win32_NetworkAdapter(PhysicalAdapter=True)
         else:
-            self._Nics = w.Win32_NetworkAdapter(PhysicalAdapter=True) # NetEnabled=True，无线网卡没有enable是正常的
-        self._NicConfigs = w.Win32_NetworkAdapterConfiguration()  # IPEnabled=IPEnabled
-        # for nic in self._Nics:
-        #     print2('nic',nic)
-        # for nic in self._NicConfigs:
-        #     print2('_NicConfigs',nic)
-        # if "_desc" in dir(self):
-        #     self.get_nic_depend_desc()
+            self._Nics = w.Win32_NetworkAdapter()
+        self._NicConfigs = w.Win32_NetworkAdapterConfiguration()
         return self._Nics, self._NicConfigs
 
     def set_nic_desc(self, desc):
@@ -80,18 +77,26 @@ class oper_reg():
         return self.nic_index
 
     def get_nic_depend_desc(self):
-        for nic in self._Nics:
+        matched = None
+        for nic in getattr(self, '_Nics', []) or []:
             if self._desc == nic.Description or self._desc == nic.Name:
-                self.nic = nic
-                # print2('nic',nic)
-        for nicConfig in self._NicConfigs:
-            # print2('wireless nicIndex',self.nic.Index, nicConfig.Index)
-            if self.nic.Index == nicConfig.Index: #根据nic的Name得到索引
-            # if self._desc == nicConfig.Description:
-                # print2('nicConfig.Descriptionfdsf123',nicConfig.Description)
-                # print2('nicConfig.Descriptionfdsf123', nicConfig.IPEnabled)
+                matched = nic
+                break
+        if matched is not None:
+            self.nic = matched
+            for nicConfig in self._NicConfigs:
+                if self.nic.Index == nicConfig.Index:
+                    self.nicConfig = nicConfig
+                    return
+        # USB 无线常不在 PhysicalAdapter 列表，退化为按配置描述匹配
+        for nicConfig in getattr(self, '_NicConfigs', []) or []:
+            desc = getattr(nicConfig, 'Description', None)
+            if desc == self._desc:
                 self.nicConfig = nicConfig
-                # print2('nicconfig433',self.nicConfig)
+                for nic in getattr(self, '_Nics', []) or []:
+                    if nic.Index == nicConfig.Index:
+                        self.nic = nic
+                        return
                 return
         raise Exception('查找%s网卡失败' % self._desc)
 
@@ -102,32 +107,80 @@ class oper_reg():
         return a
 
     def get_sameSeg_ip(self, onu_ip):
-        '''获取和onu_ip同网段的ip，注意，没有连接上wifi或者没接设备的时候，是没有ip的'''
-        # print2('nicConfig',self.nicConfig)
-        print2('nicConfig.IPAddress',self.nicConfig.IPAddress)
-        for ip in self.nicConfig.IPAddress:
-            num = 0
-            print2('ip', ip, 'onu_ip', onu_ip)
-            try:
-                for i in range(3):
-                    if ip.split('.')[i] == onu_ip.split('.')[i]:
-                        num += 1
-            except:
-                # print2('%s 网卡找不到和%s同网段的ip，请检查网卡是否正确' % (self._desc, onu_ip))
-                return False
-            if num == 3:
-                return ip
+        '''获取和onu_ip同网段的本机 IPv4；WMI 无结果时用 ipconfig 兜底。'''
+        from nic_ip_util import same_segment_ip
+
+        raw = getattr(getattr(self, 'nicConfig', None), 'IPAddress', None)
+        print2('nicConfig.IPAddress', raw)
+        hit = same_segment_ip(raw, onu_ip)
+        if hit:
+            print2('同网段IP(WMI)', hit, 'onu_ip', onu_ip)
+            return hit
+        addrs, all_addrs = self._ipconfig_ipv4_lists(getattr(self, '_desc', ''))
+        print2('ipconfig.IPv4(匹配网卡)', addrs, '全部', all_addrs)
+        hit = same_segment_ip(addrs, onu_ip) or same_segment_ip(all_addrs, onu_ip)
+        if hit:
+            print2('同网段IP(ipconfig)', hit, 'onu_ip', onu_ip)
+            return hit
         return False
 
+    def _ipconfig_ipv4_lists(self, desc):
+        from nic_ip_util import find_ips_for_adapter, parse_ipconfig_ipv4_blocks
+
+        try:
+            child = subprocess.Popen(
+                'ipconfig',
+                shell=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                startupinfo=startupinfo,
+            )
+            out = decode_cmd_output(child.communicate(timeout=8)[0] or b'')
+        except Exception as e:
+            print2('ipconfig 读取失败', e)
+            return [], []
+        blocks = parse_ipconfig_ipv4_blocks(out)
+        aliases = [desc]
+        try:
+            aliases.append(getattr(self.nic, 'NetConnectionID', '') or '')
+        except Exception:
+            pass
+        found = []
+        for name in aliases:
+            found.extend(find_ips_for_adapter(blocks, name))
+        uniq = []
+        for ip in found:
+            if ip not in uniq:
+                uniq.append(ip)
+        all_addrs = []
+        for ips in blocks.values():
+            for ip in ips or []:
+                if ip not in all_addrs:
+                    all_addrs.append(ip)
+        return uniq, all_addrs
+
     def get_wireless_nic(self):
-        '''获取无线网卡'''
+        '''获取无线网卡（含 USB；排除 Wintun/Direct 等虚拟适配器）'''
+        from nic_name_util import is_wireless_nic_name
+
         d = {}
         for nic in self._Nics:
-            a = nic.Name.lower()
-            if nic.PhysicalAdapter and ('wireless' in a or 'wi' in a or 'fi' in a or 'wlan' in a):
-                # print2(nic)
-                d[nic.Name] = nic.ConfigManagerErrorCode  # 返回key是描述，值为网卡对象的值
-        return d  # 返回{'desc': statu,'desc1': statu1}
+            name = nic.Name or nic.Description or ''
+            if not is_wireless_nic_name(name):
+                continue
+            d[name] = nic.ConfigManagerErrorCode
+        return d
+
+    def merge_wireless_nic_names(self, extra_names=None):
+        """把 pywifi 等来源的网卡名合并进无线列表。"""
+        from nic_name_util import is_wireless_nic_name
+
+        d = dict(self.get_wireless_nic() or {})
+        for name in extra_names or []:
+            name = str(name or '').strip()
+            if name and is_wireless_nic_name(name) and name not in d:
+                d[name] = -1
+        return d
 
     def get_nic(self, IPEnabled=True):
         '''获取网卡配置里面的网卡，区分有ip和没有ip'''
