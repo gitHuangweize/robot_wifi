@@ -1,16 +1,26 @@
 __pycache__/
-Tools/
-*.zip
-.idea/
-mylib/report/log/*.txt
-iperf_json/
-.venv/
 *.pyc
-tmp_*
-tmp_onu_*/
+.idea/
+.venv/
 
-/report/curves/
+# 本地/运行产物
+Tools/
+iperf_json/
 /report/
+/report/curves/
+mylib/report/log/*.txt
+
+# 打包产物
+/build/
 /dist/
 /robot_wifi.exe
 mylib/_build_version.py
+*.zip
+
+# 临时文件
+tmp.txt
+tmp_*
+tmp_onu_*/
+*.log
+Thumbs.db
+Desktop.ini
