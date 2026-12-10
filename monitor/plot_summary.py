@@ -9,6 +9,7 @@ import os
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .link_rate import resolve_negotiated_mbps
+from .natural_sort import natural_sort_key
 from .plotter import _as_dict, _to_float, normalize_iperf_intervals
 
 SERIES_STYLES = (
@@ -28,6 +29,8 @@ def series_label(row: Dict) -> str:
 
 def summarize_run(run: Dict) -> Dict:
     """对单次 run 计算吞吐/RSSI/事件统计。"""
+    from .antenna_usage_table import summarize_antenna_events
+
     intervals = normalize_iperf_intervals(run.get('intervals') or [])
     mbps = [row['throughput_mbps'] for row in intervals]
     nic_rows = [_as_dict(item) for item in (run.get('nic') or [])]
@@ -40,6 +43,7 @@ def summarize_run(run: Dict) -> Dict:
         preferred=run.get('negotiated_mbps'),
         direction=run.get('direction', ''),
     )
+    ant = summarize_antenna_events(events)
     return {
         'device': run.get('device', ''),
         'stage': run.get('stage', ''),
@@ -56,6 +60,7 @@ def summarize_run(run: Dict) -> Dict:
         'antenna_events': antenna,
         'roam_events': roam,
         'png': run.get('png', ''),
+        **ant,
     }
 
 
@@ -68,7 +73,10 @@ def write_summary_csv(rows: Sequence[Dict], path: str) -> str:
     fieldnames = [
         'device', 'stage', 'point', 'round', 'direction', 'seconds',
         'avg_mbps', 'max_mbps', 'min_mbps', 'link_mbps', 'avg_rssi', 'min_rssi',
-        'antenna_events', 'roam_events', 'png',
+        'antenna_events', 'roam_events',
+        'antenna_init_tx', 'antenna_final_tx', 'antenna_init_rx', 'antenna_final_rx',
+        'antenna_switches', 'antenna_learned', 'antenna_summary',
+        'png',
     ]
     with open(path, 'w', newline='', encoding='utf-8-sig') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -112,6 +120,7 @@ def build_point_series_matrix(
         if label not in series:
             series.append(label)
         buckets.setdefault((label, point), []).append(value)
+    points = sorted(points, key=natural_sort_key)
     matrix = {
         label: [
             _mean(buckets[(label, point)]) if (label, point) in buckets else None
